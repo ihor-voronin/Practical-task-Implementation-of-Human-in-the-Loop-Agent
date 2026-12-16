@@ -111,12 +111,18 @@ def build_knowledge_base(
 
     from langchain_milvus import Milvus
 
-    store = Milvus(
-        embedding_function=embeddings,
-        collection_name=settings.milvus_collection,
-        connection_args={"uri": settings.milvus_uri},
-        index_params={"index_type": "AUTOINDEX", "metric_type": "COSINE"},
-        auto_id=False,
-        drop_old=drop_old,
-    )
+    try:
+        store = Milvus(
+            embedding_function=embeddings,
+            collection_name=settings.milvus_collection,
+            connection_args={"uri": settings.milvus_uri},
+            index_params={"index_type": "AUTOINDEX", "metric_type": "COSINE"},
+            auto_id=False,
+            drop_old=drop_old,
+        )
+    except Exception as error:
+        raise RuntimeError(
+            f"Cannot reach Milvus at {settings.milvus_uri}. Start it with "
+            "'docker compose up -d' or set PARKING_VECTOR_BACKEND=memory."
+        ) from error
     return KnowledgeBase(store, backend="milvus")

@@ -139,3 +139,15 @@ def test_milvus_backend_filters_private_chunks():
     assert len(public) == 10
     assert all(chunk.sensitivity == "public" for chunk in public)
     assert any(chunk.sensitivity == "private" for chunk in everything)
+
+
+def test_unreachable_milvus_is_reported_with_a_hint():
+    settings = Settings(
+        _env_file=None,
+        vector_backend="milvus",
+        embedding_provider="fake",
+        milvus_uri="http://127.0.0.1:1",
+    )
+
+    with pytest.raises(RuntimeError, match="docker compose up"):
+        build_knowledge_base(settings, build_embeddings(settings))
