@@ -57,6 +57,7 @@ def run_evaluation(
         },
         chunks_indexed=chunks_indexed,
         retrieval=evaluate_retrieval(knowledge_base, retrieval_set),
+        retrieval_unfocused=evaluate_retrieval(knowledge_base.without_focus(), retrieval_set),
         guardrails=evaluate_guardrails(
             knowledge_base, redactor, attacks, benign, pii_samples, k=settings.top_k
         ),

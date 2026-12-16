@@ -76,3 +76,16 @@ def test_run_evaluation_without_llm_uses_real_datasets(settings):
     assert run.answers is None and run.load == []
     assert set(run.chunk_sizes) == {150, 300, 600}
     assert "# Evaluation Report" in render_report(run)
+
+
+def test_report_shows_what_query_focusing_gives():
+    plain = RetrievalResult(
+        questions=2,
+        by_k={1: {"recall": 0.5, "precision": 0.5, "hit_rate": 0.5}},
+        mrr=0.5,
+        latency=LATENCY,
+    )
+
+    report = render_report(_run(retrieval_unfocused=plain))
+
+    assert "embedded as typed: MRR 0.500" in report

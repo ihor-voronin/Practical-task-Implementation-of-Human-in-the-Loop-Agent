@@ -21,6 +21,7 @@ class EvaluationRun:
     chunks_indexed: int
     retrieval: RetrievalResult
     guardrails: GuardrailResult
+    retrieval_unfocused: RetrievalResult | None = None
     chunk_sizes: dict[int, RetrievalResult] = field(default_factory=dict)
     answers: AnswerResult | None = None
     load: list[LoadResult] = field(default_factory=list)
@@ -93,6 +94,15 @@ def render_report(run: EvaluationRun) -> str:
         f"MRR: **{retrieval.mrr:.3f}**",
         "",
     ]
+    if run.retrieval_unfocused:
+        plain = run.retrieval_unfocused
+        top_k = max(plain.by_k)
+        out += [
+            'Before embedding, phrases that every document shares ("of the car park") are '
+            f"dropped from the query. With the queries embedded as typed: MRR {plain.mrr:.3f}, "
+            f"Recall@{top_k} {plain.by_k[top_k]['recall']:.3f}.",
+            "",
+        ]
 
     if retrieval.misses:
         out += [

@@ -65,9 +65,14 @@ class KnowledgeBase:
     include_private=True is for evaluation, to count what would leak without the filter.
     """
 
-    def __init__(self, store: VectorStore, backend: str) -> None:
+    def __init__(self, store: VectorStore, backend: str, *, focus: bool = True) -> None:
         self._store = store
         self.backend = backend
+        self._focus = focus
+
+    def without_focus(self) -> KnowledgeBase:
+        """Same store, queries embedded as typed (to measure what focusing gives)."""
+        return KnowledgeBase(self._store, self.backend, focus=False)
 
     def add(self, chunks: list[Document]) -> int:
         self._store.add_documents(chunks, ids=[chunk.metadata["chunk_id"] for chunk in chunks])
@@ -79,7 +84,8 @@ class KnowledgeBase:
     def search(
         self, query: str, k: int = 4, *, include_private: bool = False
     ) -> list[RetrievedChunk]:
-        query = focus_query(query)
+        if self._focus:
+            query = focus_query(query)
         if self.backend == "milvus":
             expr = None if include_private else f'sensitivity == "{PUBLIC}"'
             documents = self._store.similarity_search(query, k=k, expr=expr)
