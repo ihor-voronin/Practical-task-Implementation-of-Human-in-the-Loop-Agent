@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from langchain_core.documents import Document
@@ -10,6 +11,20 @@ from langchain_core.vectorstores import InMemoryVectorStore, VectorStore
 
 from parking_bot.config import Settings
 from parking_bot.rag.ingest import PUBLIC
+
+# all docs are about the car park, so these words only add noise to the query
+_DOMAIN_PHRASES = re.compile(
+    r"\b(?:(?:of|at|in|to|near|inside|for)\s+)?(?:the\s+|your\s+)?"
+    r"(?:citypark(?:\s+central)?|car\s?park|parking(?:\s+(?:lot|garage))?(?!\s+(?:space|ticket)))\b",
+    re.IGNORECASE,
+)
+_MIN_FOCUSED_WORDS = 2
+
+
+def focus_query(query: str) -> str:
+    """Strip "the car park" and similar from the query before embedding."""
+    focused = " ".join(_DOMAIN_PHRASES.sub(" ", query).split())
+    return focused if len(re.findall(r"\w+", focused)) >= _MIN_FOCUSED_WORDS else query
 
 
 @dataclass(frozen=True)
@@ -47,6 +62,7 @@ class KnowledgeBase:
     def search(
         self, query: str, k: int = 4, *, include_private: bool = False
     ) -> list[RetrievedChunk]:
+        query = focus_query(query)
         if self.backend == "milvus":
             expr = None if include_private else f'sensitivity == "{PUBLIC}"'
             documents = self._store.similarity_search(query, k=k, expr=expr)

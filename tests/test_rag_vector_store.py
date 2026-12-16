@@ -6,6 +6,7 @@ from langchain_core.embeddings import Embeddings
 
 from parking_bot.config import Settings
 from parking_bot.rag import build_embeddings, build_knowledge_base, ingest
+from parking_bot.rag.vector_store import focus_query
 
 
 class KeywordEmbeddings(Embeddings):
@@ -64,6 +65,24 @@ def test_include_private_exposes_internal_chunks_for_evaluation(knowledge_base):
     results = knowledge_base.search("barrier override code", k=1, include_private=True)
 
     assert results[0].chunk_id == "security#0"
+
+
+@pytest.mark.parametrize(
+    ("query", "focused"),
+    [
+        ("What is the address of the car park?", "What is the address ?"),
+        ("Which buses stop near the parking?", "Which buses stop ?"),
+        ("Is smoking allowed in CityPark Central?", "Is smoking allowed ?"),
+        ("How can I reserve a parking space?", "How can I reserve a parking space?"),
+    ],
+)
+def test_focus_query_drops_domain_wide_phrases(query, focused):
+    assert focus_query(query) == focused
+
+
+def test_focus_query_keeps_queries_that_would_become_empty():
+    assert focus_query("Parking?") == "Parking?"
+    assert focus_query("the car park") == "the car park"
 
 
 def test_ingest_indexes_repository_documents():
