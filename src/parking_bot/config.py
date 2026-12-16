@@ -40,8 +40,8 @@ class Settings(BaseSettings):
     sqlite_path: Path = Path("var/parking.db")
     data_dir: Path = PROJECT_ROOT / "data"
 
-    chunk_size: int = 600
-    chunk_overlap: int = 80
+    chunk_size: int = 300
+    chunk_overlap: int = 60
     top_k: int = 4
 
     timezone: str = "Europe/Kyiv"
