@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from parking_bot.db import NoSpaceAvailableError
+from parking_bot.db import DuplicateReservationError, NoSpaceAvailableError
 
 START = datetime(2030, 5, 6, 10, 0)
 END = datetime(2030, 5, 6, 18, 0)
@@ -77,3 +77,12 @@ def test_inverted_period_is_rejected(repo):
         repo.count_available(END, START)
     with pytest.raises(ValueError):
         _book(repo, start=END, end=START)
+
+
+def test_same_car_cannot_be_booked_twice_for_overlapping_periods(repo):
+    _book(repo)
+
+    with pytest.raises(DuplicateReservationError):
+        _book(repo, start=datetime(2030, 5, 6, 17, 0), end=datetime(2030, 5, 6, 20, 0))
+    # a later, non-overlapping period is fine
+    assert _book(repo, start=END, end=datetime(2030, 5, 6, 20, 0)).id == 2

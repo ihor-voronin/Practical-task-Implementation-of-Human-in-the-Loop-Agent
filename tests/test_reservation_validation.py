@@ -52,6 +52,11 @@ def test_parse_datetime_drops_timezone_and_seconds():
         parse_datetime("next monday")
 
 
+def test_parse_datetime_needs_a_time():
+    with pytest.raises(FieldError, match="time as well"):
+        parse_datetime("2030-05-06")
+
+
 def test_valid_period_passes(repo):
     validate_period(
         datetime(2030, 5, 6, 10, 0),
@@ -70,6 +75,7 @@ def test_valid_period_passes(repo):
         (datetime(2030, 5, 6, 10, 0), datetime(2030, 6, 20, 10, 0), "30 days"),
         (datetime(2030, 5, 6, 5, 0), datetime(2030, 5, 6, 10, 0), "arrival time"),
         (datetime(2030, 5, 6, 10, 0), datetime(2030, 5, 11, 23, 0), "departure time"),
+        (datetime(2031, 1, 8, 10, 0), datetime(2031, 1, 8, 18, 0), "90 days in advance"),
     ],
 )
 def test_invalid_periods_are_rejected(repo, start, end, message):

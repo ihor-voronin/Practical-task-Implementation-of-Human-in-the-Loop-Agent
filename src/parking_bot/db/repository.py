@@ -15,6 +15,10 @@ SpaceType = Literal["standard", "ev", "accessible"]
 BLOCKING_STATUSES = ("pending", "confirmed")
 
 
+class DuplicateReservationError(Exception):
+    """The car already has a reservation that overlaps the requested period."""
+
+
 class NoSpaceAvailableError(Exception):
     """Raised when every matching space is taken for the requested period."""
 
@@ -151,6 +155,15 @@ class ParkingRepository:
 
         self._conn.execute("BEGIN IMMEDIATE")
         try:
+            duplicate = self._conn.execute(
+                f"SELECT 1 FROM reservations WHERE car_number = ? "
+                f"AND status IN ({placeholders}) AND start_at < ? AND end_at > ? LIMIT 1",
+                (car_number, *BLOCKING_STATUSES, _iso(end_at), _iso(start_at)),
+            ).fetchone()
+            if duplicate is not None:
+                raise DuplicateReservationError(
+                    f"{car_number} is already booked between {_iso(start_at)} and {_iso(end_at)}"
+                )
             space = self._conn.execute(
                 f"""
                 SELECT s.id, s.label FROM parking_spaces AS s

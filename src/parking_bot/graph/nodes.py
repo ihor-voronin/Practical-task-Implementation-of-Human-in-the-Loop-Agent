@@ -16,7 +16,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage
 
 from parking_bot.assistant import Assistant
-from parking_bot.db import NoSpaceAvailableError, ParkingRepository
+from parking_bot.db import DuplicateReservationError, NoSpaceAvailableError, ParkingRepository
 from parking_bot.graph.state import ChatState
 from parking_bot.guardrails import REFUSAL_MESSAGE, PiiRedactor, check_input
 from parking_bot.rag import KnowledgeBase
@@ -25,11 +25,12 @@ from parking_bot.reservation import (
     apply_extraction,
     format_period,
     is_affirmative,
+    is_cancel,
     is_negative,
     next_question,
     summarise,
 )
-from parking_bot.reservation.validation import EXAMPLE_CAR_NUMBER
+from parking_bot.reservation.validation import EXAMPLE_CAR_NUMBER, FieldError, validate_period
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,15 @@ OFF_TOPIC = (
 )
 TECHNICAL_ERROR = "Sorry, something went wrong on our side. Please try again in a moment."
 
-_CANCEL = re.compile(
-    r"^\W*(?:cancel|stop|abort|never ?mind|forget it|скасувати|відміна)\b", re.IGNORECASE
+CONFIRM_PROMPT = "Please answer yes to submit the reservation or no to cancel it."
+# cancelling or changing a reservation that is already submitted is not something the bot does
+_EXISTING_RESERVATION = re.compile(
+    r"\b(?:cancel|change|modify|move|reschedule)\b.{0,30}\b(?:reservation|booking)\b",
+    re.IGNORECASE,
+)
+EXISTING_RESERVATION_REPLY = (
+    "I can't cancel or change a submitted reservation in this chat - please contact customer "
+    "support. I can tell you about the cancellation policy or make a new reservation."
 )
 
 _FIELD_LABELS = {
@@ -139,12 +147,27 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 **extra,
             }
 
+        if stage == "idle" and _EXISTING_RESERVATION.search(message):
+            return reply(EXISTING_RESERVATION_REPLY, "idle", draft)
+
         if stage != "idle" and (
-            _CANCEL.match(message) or (stage == "confirming" and is_negative(message))
+            is_cancel(message) or (stage == "confirming" and is_negative(message))
         ):
             return reply("The reservation has been cancelled.", "idle", ReservationDraft())
 
         if stage == "confirming" and is_affirmative(message):
+            try:
+                # the summary may have been sitting there for a while
+                validate_period(
+                    draft.start_at,
+                    draft.end_at,
+                    now=now,
+                    hours_for=deps.repository.get_hours_for,
+                    max_days=deps.max_reservation_days,
+                )
+            except FieldError as error:
+                kept = draft.model_copy(update={"start_at": None, "end_at": None})
+                return reply(f"{error} {next_question(kept)}", "collecting", kept)
             try:
                 created = deps.repository.create_reservation(
                     first_name=draft.first_name,
@@ -160,6 +183,14 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 return reply(
                     f"Sorry, there is no free {draft.space_type} space left for that period. "
                     "Please give another start date and time.",
+                    "collecting",
+                    kept,
+                )
+            except DuplicateReservationError:
+                kept = draft.model_copy(update={"start_at": None, "end_at": None})
+                return reply(
+                    f"Car {draft.car_number} already has a reservation that overlaps this "
+                    "period. Please give another start date and time.",
                     "collecting",
                     kept,
                 )
@@ -196,6 +227,10 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 )
                 updated = updated.model_copy(update={"start_at": None, "end_at": None})
 
+        if stage == "confirming" and not errors and updated == draft:
+            # neither a clear yes/no nor a correction
+            return reply(CONFIRM_PROMPT, "confirming", draft)
+
         parts = list(errors)
         if updated.complete:
             parts.append(summarise(updated))
@@ -203,9 +238,6 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
 
         if stage == "idle" and not errors:
             parts.append("Sure, I can reserve a space for you.")
-        elif stage == "confirming" and not errors and updated == draft:
-            parts.append("Please answer yes to submit the reservation or no to cancel it.")
-            return reply("\n".join(parts), "confirming", updated)
         parts.append(next_question(updated))
         return reply(" ".join(parts), "collecting", updated)
 

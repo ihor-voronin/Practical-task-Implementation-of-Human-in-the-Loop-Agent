@@ -106,20 +106,21 @@ def apply_extraction(
     if extraction.space_type:
         updated.space_type = extraction.space_type
 
-    try:
-        if updated.start_at and updated.end_at:
+    if updated.start_at:
+        try:
+            validate_start(updated.start_at, now=now, hours_for=hours_for)
+        except FieldError as error:
+            errors.append(str(error))
+            updated.start_at = None
+
+    if updated.start_at and updated.end_at:
+        try:
             validate_period(
                 updated.start_at, updated.end_at, now=now, hours_for=hours_for, max_days=max_days
             )
-        elif updated.start_at:
-            validate_start(updated.start_at, now=now, hours_for=hours_for)
-    except FieldError as error:
-        errors.append(str(error))
-        # reset only what the user changed in this turn
-        if extraction.end_at and not extraction.start_at:
-            updated.end_at = None
-        else:
-            updated.start_at = None
+        except FieldError as error:
+            # start is fine on its own, so it's the end that doesn't fit
+            errors.append(str(error))
             updated.end_at = None
 
     return updated, errors
@@ -147,20 +148,36 @@ def summarise(draft: ReservationDraft) -> str:
     )
 
 
-_YES = re.compile(
-    r"^\W*(?:yes|yep|yeah|y|ok|okay|sure|correct|confirm(?:ed)?|submit|go ahead|that'?s right|"
-    r"right|так|да|підтверджую)\b",
-    re.IGNORECASE,
+_YES_WORD = (
+    r"(?:yes|yep|yeah|y|ok|okay|sure|correct|confirm(?:ed)?|submit(?:\s+it)?|go\s+ahead|"
+    r"that'?s\s+right|right|all\s+good|looks\s+good|please|thanks|thank\s+you|"
+    r"так|да|підтверджую)"
 )
-_NO = re.compile(
-    r"^\W*(?:no|nope|n|cancel|stop|abort|never ?mind|forget it|ні|нет|скасувати)\b",
+_NO_WORD = r"(?:no|nope|n|ні|нет)"
+_CANCEL_WORD = (
+    r"(?:cancel|abort|never\s?mind|forget\s+it|do\s+not\s+submit|don'?t\s+submit|"
+    r"скасувати|відміна)"
+)
+_CANCEL_TAIL = r"(?:it|this|that|the|my|reservation|booking|request|please|thanks)"
+
+# The whole message has to be a yes / no / cancel. "ok but change the time" or
+# "no, the plate is wrong" are corrections and go to the extractor instead.
+_YES = re.compile(rf"^\W*{_YES_WORD}(?:\W+{_YES_WORD})*\W*$", re.IGNORECASE)
+_NO = re.compile(rf"^\W*{_NO_WORD}(?:\W+(?:thanks|thank\s+you))?\W*$", re.IGNORECASE)
+_CANCEL = re.compile(
+    rf"^\W*(?:(?:{_YES_WORD}|{_NO_WORD}|stop)\W+)*(?:{_CANCEL_WORD}|stop)"
+    rf"(?:\W+{_CANCEL_TAIL})*\W*$",
     re.IGNORECASE,
 )
 
 
 def is_affirmative(message: str) -> bool:
-    return bool(_YES.match(message.strip()))
+    return bool(_YES.match(message))
 
 
 def is_negative(message: str) -> bool:
-    return bool(_NO.match(message.strip()))
+    return bool(_NO.match(message))
+
+
+def is_cancel(message: str) -> bool:
+    return bool(_CANCEL.match(message))

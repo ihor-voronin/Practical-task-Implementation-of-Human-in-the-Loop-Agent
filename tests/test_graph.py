@@ -198,3 +198,75 @@ def test_input_guard_resets_turn_fields(deps):
 
     assert update["blocked"] is False
     assert update["retrieved"] == [] and update["reservation_id"] is None
+
+
+def _summary(bot, assistant):
+    assistant.extractions = [FULL]
+    return bot.ask("Please reserve a space for Olena Koval, AA 1234 BB, Monday 10 to 18")
+
+
+@pytest.mark.parametrize("message", ["ok but change the end time to 19:00", "No, leave at 19:00"])
+def test_correction_at_confirmation_updates_the_draft_instead_of_submitting(
+    bot, assistant, repo, message
+):
+    _summary(bot, assistant)
+    assistant.extractions = [ReservationExtraction(end_at="2030-05-06T19:00")]
+
+    turn = bot.ask(message)
+
+    assert turn.reservation_id is None
+    assert "19:00" in turn.answer and "Shall I submit it?" in turn.answer
+    assert repo.get_reservation(1) is None
+
+    assert bot.ask("yes").reservation_id == 1
+    assert repo.get_reservation(1).end_at == datetime(2030, 5, 6, 19, 0)
+
+
+def test_unclear_reply_at_confirmation_asks_again(bot, assistant, repo):
+    _summary(bot, assistant)
+
+    turn = bot.ask("hmm, let me think")
+
+    assert turn.answer == "Please answer yes to submit the reservation or no to cancel it."
+    assert repo.get_reservation(1) is None
+
+
+def test_yes_cancel_it_cancels(bot, assistant, repo):
+    _summary(bot, assistant)
+
+    assert "cancelled" in bot.ask("yes, cancel it please").answer
+    assert repo.get_reservation(1) is None
+
+
+def test_period_is_checked_again_on_confirmation(deps, assistant, repo):
+    now = [datetime(2030, 5, 1, 12, 0)]
+    deps.clock = lambda: now[0]
+    bot = ChatBot(build_graph(deps))
+    _summary(bot, assistant)
+
+    now[0] = datetime(2030, 5, 7, 9, 0)
+    turn = bot.ask("yes")
+
+    assert turn.reservation_id is None
+    assert "must start in the future" in turn.answer
+    assert repo.get_reservation(1) is None
+
+
+def test_same_car_and_period_is_not_booked_twice(bot, assistant):
+    _summary(bot, assistant)
+    assert bot.ask("yes").reservation_id == 1
+
+    _summary(bot, assistant)
+    turn = bot.ask("yes")
+
+    assert turn.reservation_id is None
+    assert "already has a reservation" in turn.answer
+
+
+def test_cancelling_a_submitted_reservation_does_not_start_a_new_one(deps):
+    nodes = make_nodes(deps)
+
+    update = nodes["reservation"]({"messages": [HumanMessage("Cancel my reservation no. 5")]})
+
+    assert "customer support" in update["answer"]
+    assert update["stage"] == "idle"

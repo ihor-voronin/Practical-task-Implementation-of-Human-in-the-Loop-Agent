@@ -20,6 +20,7 @@ EXAMPLE_CAR_NUMBER = "AA1234BB"
 MIN_NAME_LENGTH = 2
 MAX_NAME_LENGTH = 50
 MIN_DURATION = timedelta(minutes=30)
+MAX_ADVANCE_DAYS = 90
 
 
 class FieldError(ValueError):
@@ -49,10 +50,14 @@ def normalise_car_number(value: str) -> str:
 
 
 def parse_datetime(value: str) -> datetime:
+    text = value.strip()
     try:
-        parsed = datetime.fromisoformat(value.strip())
+        parsed = datetime.fromisoformat(text)
     except ValueError as error:
         raise FieldError("I could not understand the date and time.") from error
+    if len(text) <= 10:
+        # date only - fromisoformat would silently give midnight
+        raise FieldError("Please give the time as well, not only the date.")
     return parsed.replace(tzinfo=None, second=0, microsecond=0)
 
 
@@ -71,6 +76,8 @@ def _check_within_hours(moment: datetime, hours_for: HoursLookup, label: str) ->
 def validate_start(start_at: datetime, *, now: datetime, hours_for: HoursLookup) -> None:
     if start_at <= now.replace(tzinfo=None):
         raise FieldError("The reservation must start in the future.")
+    if start_at > now.replace(tzinfo=None) + timedelta(days=MAX_ADVANCE_DAYS):
+        raise FieldError(f"Reservations can be made up to {MAX_ADVANCE_DAYS} days in advance.")
     _check_within_hours(start_at, hours_for, "arrival")
 
 
