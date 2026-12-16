@@ -16,6 +16,7 @@ HoursLookup = Callable[[int], WorkingHours | None]
 _NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '’ʼ-][^\W\d_]+)*$")
 _CAR_NUMBER_RE = re.compile(r"^[A-ZА-ЯІЇЄҐ0-9]{4,10}$")
 
+EXAMPLE_CAR_NUMBER = "AA1234BB"
 MIN_NAME_LENGTH = 2
 MAX_NAME_LENGTH = 50
 MIN_DURATION = timedelta(minutes=30)
@@ -41,7 +42,9 @@ def normalise_car_number(value: str) -> str:
     has_letter = any(char.isalpha() for char in number)
     has_digit = any(char.isdigit() for char in number)
     if not _CAR_NUMBER_RE.match(number) or not (has_letter and has_digit):
-        raise FieldError("The car number should be 4-10 letters and digits, for example AA1234BB.")
+        raise FieldError(
+            f"The car number should be 4-10 letters and digits, for example {EXAMPLE_CAR_NUMBER}."
+        )
     return number
 
 

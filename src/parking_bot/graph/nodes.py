@@ -29,6 +29,7 @@ from parking_bot.reservation import (
     next_question,
     summarise,
 )
+from parking_bot.reservation.validation import EXAMPLE_CAR_NUMBER
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,8 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 "answer": text,
                 "stage": new_stage,
                 "draft": new_draft.model_dump(mode="json"),
-                "allow": (draft.own_values() + new_draft.own_values()),
+                # don't mask the user's own data or the sample plate from the hint
+                "allow": [*draft.own_values(), *new_draft.own_values(), EXAMPLE_CAR_NUMBER],
                 **extra,
             }
 

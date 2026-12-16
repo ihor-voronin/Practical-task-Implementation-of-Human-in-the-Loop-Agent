@@ -135,6 +135,8 @@ def test_invalid_values_are_explained_and_asked_again(bot, assistant):
 
     first = bot.ask("reserve a space for Olena Koval, car !!")
     assert "car number should be" in first.answer and "licence plate" in first.answer
+    assert "for example AA1234BB" in first.answer  # the hint must not be redacted
+    assert first.redactions == []
 
     second = bot.ask("AA1234BB from 1 Jan 2020 10:00")
     assert "must start in the future" in second.answer
