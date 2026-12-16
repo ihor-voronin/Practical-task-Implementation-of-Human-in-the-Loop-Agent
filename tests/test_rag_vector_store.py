@@ -70,29 +70,22 @@ def test_include_private_exposes_internal_chunks_for_evaluation(knowledge_base):
 @pytest.mark.parametrize(
     ("query", "focused"),
     [
-        ("What is the address of the car park?", "What is the address ?"),
-        ("Which buses stop near the parking?", "Which buses stop ?"),
-        ("Is smoking allowed in CityPark Central?", "Is smoking allowed ?"),
+        ("What is the address of the car park?", "What is the address of it?"),
+        ("Which buses stop near the parking?", "Which buses stop near it?"),
+        ("Is smoking allowed in CityPark Central?", "Is smoking allowed in it?"),
+        ("How do I get to the car park by car?", "How do I get to it by car?"),
+        ("Where is the car park?", "Where is it?"),
         ("How can I reserve a parking space?", "How can I reserve a parking space?"),
+        ("I lost my parking ticket", "I lost my parking ticket"),
     ],
 )
-def test_focus_query_drops_domain_wide_phrases(query, focused):
+def test_focus_query_replaces_domain_wide_phrases(query, focused):
     assert focus_query(query) == focused
 
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        "Parking?",
-        "the car park",
-        "Where is the car park?",
-        "What is CityPark Central?",
-        "How much is parking?",
-        "Is the parking open?",
-    ],
-)
-def test_focus_query_keeps_queries_that_would_lose_their_subject(query):
-    assert focus_query(query) == query
+def test_focus_query_keeps_the_name_when_it_is_the_whole_question():
+    assert focus_query("What is CityPark Central?") == "What is CityPark Central?"
+    assert focus_query("What time is it?") == "What time is it?"
 
 
 def test_is_empty_tells_an_unindexed_store_from_an_indexed_one(knowledge_base):

@@ -12,13 +12,13 @@ from langchain_core.vectorstores import InMemoryVectorStore, VectorStore
 from parking_bot.config import Settings
 from parking_bot.rag.ingest import PUBLIC
 
-# all docs are about the car park, so these words only add noise to the query
-_DOMAIN_PHRASES = re.compile(
-    r"\b(?:(?:of|at|in|to|near|inside|for)\s+)?(?:the\s+|your\s+)?"
-    r"(?:citypark(?:\s+central)?|car\s?park|parking(?:\s+(?:lot|garage))?(?!\s+(?:space|ticket)))\b",
+# All docs are about the car park, so these words say nothing about what is asked and
+# pull the query towards any chunk that happens to repeat them.
+_GENERIC = re.compile(
+    r"\b(?:the\s+|your\s+)?(?:car\s?park|parking(?:\s+(?:lot|garage))?(?!\s+(?:space|ticket)))\b",
     re.IGNORECASE,
 )
-_MIN_WORDS = 3
+_NAME = re.compile(r"\b(?:the\s+)?citypark(?:\s+central)?\b", re.IGNORECASE)
 _STOPWORD = re.compile(
     r"a|an|the|is|are|was|were|be|do|does|did|can|could|may|i|you|we|it|my|your|our|me|"
     r"what|where|when|which|who|how|why|much|many|there|here|to|of|in|on|at|for|by|with|"
@@ -26,17 +26,18 @@ _STOPWORD = re.compile(
 )
 
 
-def focus_query(query: str) -> str:
-    """Strip "the car park" and similar from the query before embedding.
+def _has_content(text: str) -> bool:
+    return any(not _STOPWORD.fullmatch(word) for word in re.findall(r"\w+", text.lower()))
 
-    "Where is the car park?" would become "Where is ?", so the original query
-    is kept unless something meaningful is left.
+
+def focus_query(query: str) -> str:
+    """Replace "the car park" and the like with "it" before embedding.
+
+    "What is CityPark Central?" keeps the name: without it nothing is left to search for.
     """
-    focused = " ".join(_DOMAIN_PHRASES.sub(" ", query).split())
-    words = re.findall(r"\w+", focused.lower())
-    if len(words) < _MIN_WORDS or all(_STOPWORD.fullmatch(word) for word in words):
-        return query
-    return focused
+    focused = " ".join(_GENERIC.sub("it", query).split())
+    without_name = " ".join(_NAME.sub("it", focused).split())
+    return without_name if _has_content(without_name) else focused
 
 
 @dataclass(frozen=True)
