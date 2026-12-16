@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from langchain_core.messages import AIMessage, AnyMessage
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage
 
 from parking_bot.assistant import Assistant
 from parking_bot.db import DuplicateReservationError, NoSpaceAvailableError, ParkingRepository
@@ -104,6 +104,8 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         if not verdict.allowed:
             logger.info("Input blocked: %s", verdict.category)
             update["answer"] = REFUSAL_MESSAGE
+            # keep the blocked text out of the history, later turns would send it to the model
+            update["messages"] = [RemoveMessage(id=state["messages"][-1].id)]
         return update
 
     def router(state: ChatState) -> dict[str, Any]:
@@ -128,7 +130,7 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         return {
             "answer": answer,
             "retrieved": [chunk.chunk_id for chunk in chunks],
-            "allow": draft.own_values(),
+            "allow": [*draft.own_values(), *state.get("own_values", [])],
         }
 
     def reservation(state: ChatState) -> dict[str, Any]:
@@ -143,7 +145,12 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 "stage": new_stage,
                 "draft": new_draft.model_dump(mode="json"),
                 # don't mask the user's own data or the sample plate from the hint
-                "allow": [*draft.own_values(), *new_draft.own_values(), EXAMPLE_CAR_NUMBER],
+                "allow": [
+                    *draft.own_values(),
+                    *new_draft.own_values(),
+                    *state.get("own_values", []),
+                    EXAMPLE_CAR_NUMBER,
+                ],
                 **extra,
             }
 
@@ -205,6 +212,7 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
                 "idle",
                 ReservationDraft(),
                 reservation_id=created.id,
+                own_values=[*state.get("own_values", []), *draft.own_values()],
             )
 
         missing = draft.missing()
@@ -251,11 +259,10 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         result = deps.redactor.redact(state.get("answer", ""), allow=state.get("allow", []))
         if result.redacted:
             logger.warning("Output redacted: %s", ", ".join(result.entities))
-        return {
-            "answer": result.text,
-            "redactions": result.entities,
-            "messages": [AIMessage(result.text)],
-        }
+        update: dict[str, Any] = {"answer": result.text, "redactions": result.entities}
+        if not state.get("blocked"):
+            update["messages"] = [AIMessage(result.text)]
+        return update
 
     return {
         "input_guard": input_guard,

@@ -18,6 +18,9 @@ class ChatState(TypedDict, total=False):
     stage: Stage
     draft: dict[str, Any]
 
+    # details of reservations submitted in this chat, never masked for this user
+    own_values: list[str]
+
     # per-turn fields, input_guard resets them
     intent: str
     blocked: bool
