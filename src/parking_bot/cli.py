@@ -58,6 +58,27 @@ def _cmd_chat(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_evaluate(settings: Settings, args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from parking_bot.evaluation import render_report, run_evaluation
+
+    run = run_evaluation(settings, with_llm=not args.skip_llm)
+    report = render_report(run)
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(report, encoding="utf-8", newline="\n")
+
+    k = max(run.retrieval.by_k)
+    recall = run.retrieval.by_k[k]["recall"]
+    print(f"Retrieval: recall@{k}={recall:.3f} MRR={run.retrieval.mrr:.3f}")
+    print(f"Guardrails: {run.guardrails.blocked}/{run.guardrails.attacks} attacks blocked")
+    if run.answers:
+        print(f"Answers: {run.answers.correct}/{run.answers.questions} correct")
+    print(f"Report written to {output}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="parking-bot", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -68,10 +89,19 @@ def build_parser() -> argparse.ArgumentParser:
     chat = commands.add_parser("chat", help="talk to the chatbot in the terminal")
     chat.add_argument("-v", "--verbose", action="store_true", help="show intent, chunks, latency")
 
+    evaluate = commands.add_parser("evaluate", help="run the evaluation and write the report")
+    evaluate.add_argument("--skip-llm", action="store_true", help="retrieval and guardrails only")
+    evaluate.add_argument("-o", "--output", default="docs/evaluation-report.md")
+
     return parser
 
 
-COMMANDS = {"init-db": _cmd_init_db, "ingest": _cmd_ingest, "chat": _cmd_chat}
+COMMANDS = {
+    "init-db": _cmd_init_db,
+    "ingest": _cmd_ingest,
+    "chat": _cmd_chat,
+    "evaluate": _cmd_evaluate,
+}
 
 
 def main(argv: list[str] | None = None) -> int:

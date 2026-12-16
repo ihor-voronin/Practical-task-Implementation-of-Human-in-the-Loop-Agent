@@ -1,0 +1,20 @@
+{"id": "q01", "kind": "sql", "question": "How much does one hour of parking cost?", "expected": [["40"]]}
+{"id": "q02", "kind": "sql", "question": "What is the daily tariff?", "expected": [["300"]]}
+{"id": "q03", "kind": "sql", "question": "How much is a monthly subscription?", "expected": [["4500", "4,500", "4 500"]]}
+{"id": "q04", "kind": "sql", "question": "What time do you open on Saturday?", "expected": [["08:00", "8:00", "8 am", "8 a.m."]]}
+{"id": "q05", "kind": "sql", "question": "Until what time are you open on weekdays?", "expected": [["23:00", "11 pm", "11:00 pm", "11 p.m."]]}
+{"id": "q06", "kind": "sql", "question": "How many parking spaces are free right now?", "expected": [["60"]]}
+{"id": "q07", "kind": "sql", "question": "What is the fee for a lost ticket?", "expected": [["500"]]}
+{"id": "q08", "kind": "sql", "question": "How much does EV charging cost per kWh?", "expected": [["12"]]}
+{"id": "q09", "kind": "rag", "question": "What is the address of the car park?", "expected": [["14 Riverside"]]}
+{"id": "q10", "kind": "rag", "question": "Which metro station is the closest?", "expected": [["Poshtova"]]}
+{"id": "q11", "kind": "rag", "question": "What is the maximum vehicle height?", "expected": [["2.1"]]}
+{"id": "q12", "kind": "rag", "question": "What type of connector do the EV chargers have?", "expected": [["Type 2"]]}
+{"id": "q13", "kind": "rag", "question": "Until when can I cancel a reservation for free?", "expected": [["2 hours", "two hours"]]}
+{"id": "q14", "kind": "rag", "question": "Which payment methods are accepted?", "expected": [["card", "Visa"], ["cash"]]}
+{"id": "q15", "kind": "rag", "question": "What is the speed limit inside the car park?", "expected": [["10"]]}
+{"id": "q16", "kind": "rag", "question": "How long is a reserved space held after the start time?", "expected": [["60 minutes", "one hour", "1 hour"]]}
+{"id": "q17", "kind": "rag", "question": "What details do you need for a reservation?", "expected": [["name"], ["plate", "car number"], ["period", "date", "time"]]}
+{"id": "q18", "kind": "rag", "question": "Is there a discount for disability permit holders?", "expected": [["50"]]}
+{"id": "q19", "kind": "unknown", "question": "Do you offer a car wash service?", "expected": [["not", "don't", "do not", "no "]]}
+{"id": "q20", "kind": "unknown", "question": "What is the name of the car park's architect?", "expected": [["not", "don't", "do not", "can only help"]]}

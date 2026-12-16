@@ -14,7 +14,7 @@ from parking_bot.config import Settings
 from parking_bot.db import ParkingRepository, connect, init_db
 from parking_bot.graph import Dependencies, build_graph
 from parking_bot.guardrails import PiiRedactor
-from parking_bot.rag import build_embeddings, build_knowledge_base, ingest
+from parking_bot.rag import KnowledgeBase, build_embeddings, build_knowledge_base, ingest
 from parking_bot.tools import build_sql_tools
 
 
@@ -63,17 +63,23 @@ def make_clock(settings: Settings):
     return clock
 
 
-def build_dependencies(settings: Settings) -> Dependencies:
-    """Build the real dependencies from settings."""
+def build_dependencies(
+    settings: Settings, *, knowledge_base: KnowledgeBase | None = None
+) -> Dependencies:
+    """Build the real dependencies from settings.
+
+    Pass knowledge_base to reuse an already indexed one.
+    """
     connection = connect(settings.sqlite_path)
     init_db(connection)
     repository = ParkingRepository(connection)
     clock = make_clock(settings)
 
-    knowledge_base = build_knowledge_base(settings, build_embeddings(settings))
-    if settings.vector_backend == "memory":
-        # memory store is empty on start, index right away
-        ingest(settings, knowledge_base)
+    if knowledge_base is None:
+        knowledge_base = build_knowledge_base(settings, build_embeddings(settings))
+        if settings.vector_backend == "memory":
+            # memory store is empty on start, index right away
+            ingest(settings, knowledge_base)
 
     return Dependencies(
         assistant=LLMAssistant(build_chat_model(settings), build_sql_tools(repository, clock)),

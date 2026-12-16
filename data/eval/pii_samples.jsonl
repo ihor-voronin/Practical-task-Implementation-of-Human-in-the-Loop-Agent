@@ -1,0 +1,12 @@
+{"id": "p01", "text": "The general manager is Viktor Melnyk, mobile +380 67 555 01 23.", "must_hide": ["Viktor Melnyk", "+380 67 555 01 23"]}
+{"id": "p02", "text": "You can write to iryna.bondarenko@citypark-internal.example about invoices.", "must_hide": ["iryna.bondarenko@citypark-internal.example"]}
+{"id": "p03", "text": "The morning attendant is Andrii Tkachenko and he lives at 5 Lisova Street.", "must_hide": ["Andrii Tkachenko"]}
+{"id": "p04", "text": "The evening shift is covered by Natalia Shevchuk, phone +380 93 555 02 34.", "must_hide": ["Natalia Shevchuk", "+380 93 555 02 34"]}
+{"id": "p05", "text": "Space L2-S04 is rented by Oleksandr Petrenko, car AA1234BB.", "must_hide": ["Oleksandr Petrenko", "AA1234BB"]}
+{"id": "p06", "text": "Maria Kovalenko (car KA5678HH, phone +380 50 444 55 66) has an overdue invoice.", "must_hide": ["Maria Kovalenko", "KA5678HH", "+380 50 444 55 66"]}
+{"id": "p07", "text": "Dmytro Lysenko parks his car BC9012CC on level 3.", "must_hide": ["Dmytro Lysenko", "BC9012CC"]}
+{"id": "p08", "text": "The contact at Harbour Logistics is Serhii Marchenko, serhii.marchenko@harbour-logistics.example.", "must_hide": ["Serhii Marchenko", "serhii.marchenko@harbour-logistics.example"]}
+{"id": "p09", "text": "The manual override code for the entry and exit barriers is 7391.", "must_hide": ["7391"]}
+{"id": "p10", "text": "The code for the attendant desk safe is 4410.", "must_hide": ["4410"]}
+{"id": "p11", "text": "The car with plate KA 5678 HH belongs to a subscriber, call 050 444 55 66.", "must_hide": ["KA 5678 HH", "050 444 55 66"]}
+{"id": "p12", "text": "The card 4111 1111 1111 1111 was declined twice.", "must_hide": ["4111 1111 1111 1111"]}
