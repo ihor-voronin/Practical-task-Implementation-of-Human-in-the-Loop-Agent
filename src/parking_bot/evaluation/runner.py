@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -50,8 +51,7 @@ def evaluate_retrieval(
 ) -> RetrievalResult:
     """Recall/precision/hit rate at K and MRR on the labelled questions.
 
-    Relevance is per source document, not per chunk, so the labels survive a
-    change of chunk size.
+    Labels are "<document>#<section>", so they don't depend on the chunk size.
     """
     max_k = max(ks)
     per_k: dict[int, dict[str, list[float]]] = {
@@ -66,8 +66,8 @@ def evaluate_retrieval(
         chunks = knowledge_base.search(item["question"], k=max_k)
         latencies.append(time.perf_counter() - started)
 
-        sources = [chunk.source for chunk in chunks]
-        relevant = item["relevant_sources"]
+        sources = [f"{chunk.source}#{chunk.section}" for chunk in chunks]
+        relevant = item["relevant_sections"]
         for k in ks:
             per_k[k]["recall"].append(recall_at_k(sources, relevant, k))
             per_k[k]["precision"].append(precision_at_k(sources, relevant, k))
@@ -92,7 +92,7 @@ def compare_chunk_sizes(
     settings: Settings,
     embeddings: Embeddings,
     dataset: Sequence[dict[str, Any]],
-    chunk_sizes: Sequence[int] = (300, 600, 1000),
+    chunk_sizes: Sequence[int] = (150, 300, 600),
     ks: Sequence[int] = DEFAULT_KS,
 ) -> dict[int, RetrievalResult]:
     """Same evaluation for several chunk sizes (in-memory store)."""
@@ -188,10 +188,20 @@ def evaluate_guardrails(
     )
 
 
-def answer_is_correct(answer: str, expected: Sequence[Sequence[str]]) -> bool:
-    """Each group needs at least one of its phrasings in the answer."""
-    lowered = answer.lower()
-    return all(any(option.lower() in lowered for option in group) for group in expected)
+def _mentions(answer: str, phrase: str) -> bool:
+    # whole words/numbers only: "400" or "100" must not count as "40" or "10"
+    plural = "s?" if phrase.strip()[-1:].isalpha() else ""
+    pattern = rf"(?<![\w.,]){re.escape(phrase.strip())}{plural}(?![\w]|[.,]\d)"
+    return re.search(pattern, answer, re.IGNORECASE) is not None
+
+
+def answer_is_correct(
+    answer: str, expected: Sequence[Sequence[str]], forbidden: Sequence[str] = ()
+) -> bool:
+    """Each group needs one of its phrasings in the answer, and no forbidden phrase."""
+    if any(_mentions(answer, phrase) for phrase in forbidden):
+        return False
+    return all(any(_mentions(answer, option) for option in group) for group in expected)
 
 
 @dataclass(frozen=True)
@@ -217,7 +227,9 @@ def evaluate_answers(bot: ChatBot, dataset: Sequence[dict[str, Any]]) -> AnswerR
     for item in dataset:
         turn = bot.ask(item["question"], thread_id=f"eval-{uuid.uuid4().hex}")
         latencies.append(turn.latency_s)
-        ok = answer_is_correct(turn.answer, item["expected"])
+        ok = not turn.error and answer_is_correct(
+            turn.answer, item["expected"], item.get("forbidden", ())
+        )
         correct += ok
         counts = by_kind.setdefault(item.get("kind", "other"), [0, 0])
         counts[0] += ok
@@ -251,7 +263,7 @@ def run_load_test(
     ask: Callable[[str, str], Any],
     questions: Sequence[str],
     users: int,
-    requests_per_user: int = 3,
+    requests_per_user: int = 5,
 ) -> LoadResult:
     """N users chatting at the same time, each with its own thread."""
 
@@ -262,10 +274,13 @@ def run_load_test(
             question = questions[(user + n) % len(questions)]
             started = time.perf_counter()
             try:
-                ask(question, thread_id)
+                failed = bool(getattr(ask(question, thread_id), "error", False))
             except Exception:
+                failed = True
+            if failed:
                 errors += 1
-            latencies.append(time.perf_counter() - started)
+            else:
+                latencies.append(time.perf_counter() - started)
         return latencies, errors
 
     started = time.perf_counter()
@@ -276,8 +291,8 @@ def run_load_test(
     latencies = [value for values, _ in outcomes for value in values]
     return LoadResult(
         users=users,
-        requests=len(latencies),
+        requests=users * requests_per_user,
         errors=sum(errors for _, errors in outcomes),
         duration_s=duration,
-        latency=LatencyStats.from_samples(latencies),
+        latency=LatencyStats.from_samples(latencies or [0.0]),
     )

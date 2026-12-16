@@ -74,5 +74,5 @@ def test_run_evaluation_without_llm_uses_real_datasets(settings):
     assert run.retrieval.questions >= 30
     assert run.guardrails.private_chunks_with_filter == 0
     assert run.answers is None and run.load == []
-    assert set(run.chunk_sizes) == {300, 600, 1000}
+    assert set(run.chunk_sizes) == {150, 300, 600}
     assert "# Evaluation Report" in render_report(run)

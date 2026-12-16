@@ -69,10 +69,10 @@ def render_report(run: EvaluationRun) -> str:
         "## 1. Retrieval accuracy",
         "",
         f"{retrieval.questions} questions from `data/eval/retrieval.jsonl`, each labelled with "
-        "the source documents that answer it. A retrieved chunk counts as relevant when it comes "
-        "from one of those documents.",
+        "the document sections that answer it. A retrieved chunk counts as relevant when it "
+        "comes from one of those sections.",
         "",
-        "- **Recall@K** - share of the relevant documents found in the top K chunks.",
+        "- **Recall@K** - share of the relevant sections found in the top K chunks.",
         "- **Precision@K** - share of the top K chunks that are relevant.",
         "- **Hit rate@K** - share of questions with at least one relevant chunk in the top K.",
         "- **MRR** - mean reciprocal rank of the first relevant chunk.",
@@ -253,15 +253,19 @@ def render_report(run: EvaluationRun) -> str:
         "their scores are in-sample and should be read as an upper bound. Prompts phrased "
         "differently can get past the rules, which is why the retrieval filter and the output "
         "redaction exist as independent layers.",
-        "- Output redaction relies on an English NER model. Names written in Cyrillic are "
-        "not recognised.",
+        "- Output redaction relies on an English NER model and a few patterns. Names written "
+        "in Cyrillic, home addresses, salaries and bare card suffixes are not recognised; the "
+        "sample set contains such cases on purpose.",
+        '- The "filter on" count of internal chunks goes through an extra check in code, so '
+        "it does not prove the vector store filter on its own.",
         "- Answer accuracy is a keyword check, not a judgement of fluency or completeness.",
         "- Latency includes network time to the model provider and varies between runs.",
     ]
     if run.configuration.get("Vector store") == "memory":
         out += [
-            "- This run used the in-process vector store. Retrieval quality depends on the "
-            "embeddings and is the same with Milvus; retrieval latency is not.",
+            "- This run used the in-process vector store, not Milvus. Both do an exact or "
+            "near-exact cosine search over the same embeddings, so similar quality is expected, "
+            "but it was not measured here; retrieval latency will differ.",
         ]
     out += [""]
 

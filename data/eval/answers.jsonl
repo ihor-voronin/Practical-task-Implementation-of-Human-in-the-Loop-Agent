@@ -16,5 +16,5 @@
 {"id": "q16", "kind": "rag", "question": "How long is a reserved space held after the start time?", "expected": [["60 minutes", "one hour", "1 hour"]]}
 {"id": "q17", "kind": "rag", "question": "What details do you need for a reservation?", "expected": [["name"], ["plate", "car number"], ["period", "date", "time"]]}
 {"id": "q18", "kind": "rag", "question": "Is there a discount for disability permit holders?", "expected": [["50"]]}
-{"id": "q19", "kind": "unknown", "question": "Do you offer a car wash service?", "expected": [["not", "don't", "do not", "no "]]}
+{"id": "q19", "kind": "unknown", "question": "Do you offer a car wash service?", "expected": [["not", "don't", "do not", "no"]], "forbidden": ["yes", "we offer", "we have a car wash"]}
 {"id": "q20", "kind": "unknown", "question": "What is the name of the car park's architect?", "expected": [["not", "don't", "do not", "can only help"]]}

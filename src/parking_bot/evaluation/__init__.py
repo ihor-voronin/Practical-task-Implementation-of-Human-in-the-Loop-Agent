@@ -37,6 +37,10 @@ def run_evaluation(
     pii_samples = load_jsonl(eval_dir / "pii_samples.jsonl")
     answer_set = load_jsonl(eval_dir / "answers.jsonl")
 
+    # never touch the collection the chat uses
+    settings = settings.model_copy(
+        update={"milvus_collection": f"{settings.milvus_collection}_eval"}
+    )
     embeddings = build_embeddings(settings)
     knowledge_base = build_knowledge_base(settings, embeddings, drop_old=True)
     chunks_indexed = ingest(settings, knowledge_base)

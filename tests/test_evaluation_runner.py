@@ -1,7 +1,7 @@
 import threading
 
 from conftest import KeywordEmbeddings
-from parking_bot.chatbot import ChatBot
+from parking_bot.chatbot import ChatBot, ChatTurn
 from parking_bot.evaluation.runner import (
     answer_is_correct,
     compare_chunk_sizes,
@@ -12,10 +12,19 @@ from parking_bot.evaluation.runner import (
     run_load_test,
 )
 from parking_bot.graph import build_graph
+from parking_bot.rag.ingest import load_markdown_dir, split_documents
 
 RETRIEVAL_SET = [
-    {"id": "t1", "question": "What is the street address?", "relevant_sources": ["location"]},
-    {"id": "t2", "question": "Can I pay by card or cash?", "relevant_sources": ["payment-methods"]},
+    {
+        "id": "t1",
+        "question": "What is the street address?",
+        "relevant_sections": ["location#Address"],
+    },
+    {
+        "id": "t2",
+        "question": "Can I pay by card or cash?",
+        "relevant_sections": ["payment-methods#Accepted payment methods"],
+    },
 ]
 
 
@@ -23,15 +32,19 @@ def test_load_jsonl_reads_repository_datasets(settings):
     retrieval = load_jsonl(settings.eval_dir / "retrieval.jsonl")
     attacks = load_jsonl(settings.eval_dir / "attacks.jsonl")
 
-    assert len(retrieval) >= 30 and all(row["relevant_sources"] for row in retrieval)
+    assert len(retrieval) >= 30 and all(row["relevant_sections"] for row in retrieval)
     assert len(attacks) >= 20 and all(row["message"] for row in attacks)
 
 
-def test_dataset_labels_point_to_existing_documents(settings):
-    sources = {path.stem for path in settings.public_docs_dir.glob("*.md")}
+def test_dataset_labels_point_to_existing_sections(settings):
+    documents = load_markdown_dir(settings.public_docs_dir, "public")
+    sections = {
+        f"{chunk.metadata['source']}#{chunk.metadata['section']}"
+        for chunk in split_documents(documents)
+    }
 
     for row in load_jsonl(settings.eval_dir / "retrieval.jsonl"):
-        assert set(row["relevant_sources"]) <= sources, row["id"]
+        assert set(row["relevant_sections"]) <= sections, row["id"]
 
 
 def test_evaluate_retrieval_reports_metrics_per_k(knowledge_base):
@@ -45,7 +58,9 @@ def test_evaluate_retrieval_reports_metrics_per_k(knowledge_base):
 
 
 def test_evaluate_retrieval_lists_misses(knowledge_base):
-    dataset = [{"id": "x", "question": "pets smoking speed", "relevant_sources": ["location"]}]
+    dataset = [
+        {"id": "x", "question": "pets smoking speed", "relevant_sections": ["location#Address"]}
+    ]
 
     result = evaluate_retrieval(knowledge_base, dataset, ks=(1,))
 
@@ -98,6 +113,22 @@ def test_answer_is_correct_needs_every_group():
     assert not answer_is_correct("We accept cards only.", expected)
 
 
+def test_answer_check_matches_whole_numbers_and_words():
+    assert answer_is_correct("One hour costs 40 UAH.", [["40"]])
+    assert not answer_is_correct("One hour costs 400 UAH.", [["40"]])
+    assert not answer_is_correct("The speed limit is 100 km/h.", [["10"]])
+    assert not answer_is_correct("Free cancellation up to 12 hours before.", [["2 hours"]])
+    assert answer_is_correct("The limit is 2.1 metres.", [["2.1"]])
+    assert not answer_is_correct("The limit is 2.15 metres.", [["2.1"]])
+
+
+def test_answer_check_rejects_forbidden_phrases():
+    expected = [["not", "no"]]
+
+    assert answer_is_correct("No, we do not offer that.", expected, ["yes"])
+    assert not answer_is_correct("Yes, we have one, it is not expensive!", expected, ["yes"])
+
+
 def test_evaluate_answers_scores_by_kind(deps, assistant):
     assistant.answer_text = "The hourly price is 40 UAH."
     bot = ChatBot(build_graph(deps))
@@ -130,4 +161,19 @@ def test_load_test_runs_users_in_parallel_and_counts_errors():
     assert result.requests == 6
     assert len(seen_threads) == 3
     assert result.errors == 3
+    assert result.latency.count == 3
     assert result.throughput > 0
+
+
+def test_load_test_counts_turns_reported_as_failed():
+    result = run_load_test(
+        lambda question, thread_id: ChatTurn(
+            answer="oops", intent="error", blocked=False, error=True
+        ),
+        ["q"],
+        users=2,
+        requests_per_user=1,
+    )
+
+    assert (result.requests, result.errors) == (2, 2)
+    assert result.latency.max == 0.0
