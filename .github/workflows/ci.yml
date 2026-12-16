@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          pip install -e ".[dev]"
+          python -m spacy download en_core_web_md
+      - name: Unit tests
+        run: pytest -q
+
+  integration:
+    name: Milvus integration and evaluation smoke run
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -e ".[dev]"
+          python -m spacy download en_core_web_md
+      - name: Start Milvus
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Vector store tests against Milvus
+        env:
+          MILVUS_TEST_URI: http://localhost:19530
+        run: pytest -q -m milvus
+      - name: Evaluation without a language model
+        env:
+          PARKING_EMBEDDING_PROVIDER: fake
+          PARKING_VECTOR_BACKEND: milvus
+        run: parking-bot evaluate --skip-llm --output evaluation-smoke.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-smoke
+          path: evaluation-smoke.md
+      - name: Milvus logs
+        if: failure()
+        run: docker compose logs --tail 200
