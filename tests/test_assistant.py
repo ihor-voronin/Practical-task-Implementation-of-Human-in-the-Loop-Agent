@@ -8,7 +8,9 @@ from parking_bot.rag import RetrievedChunk
 from parking_bot.reservation import ReservationDraft
 from parking_bot.tools import build_sql_tools
 
-CHUNK = RetrievedChunk("location#0", "location", "public", "Address: 14 Riverside Street.")
+CHUNK = RetrievedChunk(
+    "location#0", "location", "Address", "public", "Address: 14 Riverside Street."
+)
 
 
 def _call(name, args, call_id="call-1"):

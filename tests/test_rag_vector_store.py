@@ -80,9 +80,26 @@ def test_focus_query_drops_domain_wide_phrases(query, focused):
     assert focus_query(query) == focused
 
 
-def test_focus_query_keeps_queries_that_would_become_empty():
-    assert focus_query("Parking?") == "Parking?"
-    assert focus_query("the car park") == "the car park"
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Parking?",
+        "the car park",
+        "Where is the car park?",
+        "What is CityPark Central?",
+        "How much is parking?",
+        "Is the parking open?",
+    ],
+)
+def test_focus_query_keeps_queries_that_would_lose_their_subject(query):
+    assert focus_query(query) == query
+
+
+def test_is_empty_tells_an_unindexed_store_from_an_indexed_one(knowledge_base):
+    settings = Settings(_env_file=None, vector_backend="memory", embedding_provider="fake")
+
+    assert build_knowledge_base(settings, build_embeddings(settings)).is_empty()
+    assert not knowledge_base.is_empty()
 
 
 def test_ingest_indexes_repository_documents():

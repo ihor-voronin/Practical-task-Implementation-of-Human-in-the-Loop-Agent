@@ -18,19 +18,32 @@ _DOMAIN_PHRASES = re.compile(
     r"(?:citypark(?:\s+central)?|car\s?park|parking(?:\s+(?:lot|garage))?(?!\s+(?:space|ticket)))\b",
     re.IGNORECASE,
 )
-_MIN_FOCUSED_WORDS = 2
+_MIN_WORDS = 3
+_STOPWORD = re.compile(
+    r"a|an|the|is|are|was|were|be|do|does|did|can|could|may|i|you|we|it|my|your|our|me|"
+    r"what|where|when|which|who|how|why|much|many|there|here|to|of|in|on|at|for|by|with|"
+    r"and|or|not|no|any|some|this|that"
+)
 
 
 def focus_query(query: str) -> str:
-    """Strip "the car park" and similar from the query before embedding."""
+    """Strip "the car park" and similar from the query before embedding.
+
+    "Where is the car park?" would become "Where is ?", so the original query
+    is kept unless something meaningful is left.
+    """
     focused = " ".join(_DOMAIN_PHRASES.sub(" ", query).split())
-    return focused if len(re.findall(r"\w+", focused)) >= _MIN_FOCUSED_WORDS else query
+    words = re.findall(r"\w+", focused.lower())
+    if len(words) < _MIN_WORDS or all(_STOPWORD.fullmatch(word) for word in words):
+        return query
+    return focused
 
 
 @dataclass(frozen=True)
 class RetrievedChunk:
     chunk_id: str
     source: str
+    section: str
     sensitivity: str
     text: str
 
@@ -39,6 +52,7 @@ def _to_chunk(document: Document) -> RetrievedChunk:
     return RetrievedChunk(
         chunk_id=document.metadata["chunk_id"],
         source=document.metadata["source"],
+        section=document.metadata.get("section") or "",
         # no label -> private
         sensitivity=document.metadata.get("sensitivity", "private"),
         text=document.page_content,
@@ -58,6 +72,9 @@ class KnowledgeBase:
     def add(self, chunks: list[Document]) -> int:
         self._store.add_documents(chunks, ids=[chunk.metadata["chunk_id"] for chunk in chunks])
         return len(chunks)
+
+    def is_empty(self) -> bool:
+        return not self.search("parking", k=1, include_private=True)
 
     def search(
         self, query: str, k: int = 4, *, include_private: bool = False
