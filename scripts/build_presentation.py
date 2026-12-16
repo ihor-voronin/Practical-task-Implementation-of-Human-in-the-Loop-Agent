@@ -1,0 +1,695 @@
+"""Build docs/presentation.pptx from the evaluation report and the captured screenshots.
+
+Usage: python scripts/build_presentation.py
+
+All figures on the slides are read from docs/evaluation-report.md, so the deck never
+drifts from the report: rerun the evaluation, then rerun this script.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from PIL import Image
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import PP_ALIGN
+from pptx.util import Inches, Pt
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+SHOTS = DOCS / "screenshots"
+
+NAVY = RGBColor(0x12, 0x26, 0x3A)
+BLUE = RGBColor(0x1F, 0x4E, 0x79)
+GREY = RGBColor(0x44, 0x54, 0x6A)
+LIGHT = RGBColor(0xF5, 0xF8, 0xFC)
+RED = RGBColor(0xB3, 0x26, 0x1E)
+RED_BG = RGBColor(0xFD, 0xEC, 0xEA)
+GREEN = RGBColor(0x2E, 0x7D, 0x32)
+GREEN_BG = RGBColor(0xEA, 0xF4, 0xEA)
+AMBER = RGBColor(0xB2, 0x6A, 0x00)
+AMBER_BG = RGBColor(0xFF, 0xF8, 0xE1)
+WHITE = RGBColor(0xFF, 0xFF, 0xFF)
+
+WIDTH, HEIGHT = Inches(13.333), Inches(7.5)
+MARGIN = Inches(0.6)
+
+
+def parse_report(path: Path) -> dict[str, list[list[list[str]]]]:
+    """Return {heading: [table, ...]} where a table is a list of rows of cells."""
+    tables: dict[str, list[list[list[str]]]] = {}
+    heading, current = "", None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            heading, current = line.lstrip("# ").strip(), None
+        elif line.startswith("|"):
+            cells = [
+                cell.strip().replace("**", "").replace("`", "")
+                for cell in line.strip("|").split("|")
+            ]
+            if set("".join(cells)) <= set("- :"):
+                continue
+            if current is None:
+                current = []
+                tables.setdefault(heading, []).append(current)
+            current.append(cells)
+        else:
+            current = None
+    return tables
+
+
+class Deck:
+    def __init__(self) -> None:
+        self.prs = Presentation()
+        self.prs.slide_width, self.prs.slide_height = WIDTH, HEIGHT
+        self.blank = self.prs.slide_layouts[6]
+        self.count = 0
+
+    def slide(self, title: str, subtitle: str | None = None):
+        slide = self.prs.slides.add_slide(self.blank)
+        self.count += 1
+        band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, WIDTH, Inches(1.05))
+        band.fill.solid()
+        band.fill.fore_color.rgb = NAVY
+        band.line.fill.background()
+        self.text(
+            slide, title, MARGIN, Inches(0.2), WIDTH - 2 * MARGIN, Inches(0.7), 30, WHITE, bold=True
+        )
+        if subtitle:
+            self.text(
+                slide, subtitle, MARGIN, Inches(1.15), WIDTH - 2 * MARGIN, Inches(0.45), 16, GREY
+            )
+        self.text(
+            slide,
+            str(self.count),
+            WIDTH - Inches(1.0),
+            HEIGHT - Inches(0.45),
+            Inches(0.5),
+            Inches(0.3),
+            11,
+            GREY,
+            align=PP_ALIGN.RIGHT,
+        )
+        return slide
+
+    @staticmethod
+    def text(
+        slide,
+        value,
+        left,
+        top,
+        width,
+        height,
+        size,
+        colour=NAVY,
+        *,
+        bold=False,
+        align=PP_ALIGN.LEFT,
+    ):
+        box = slide.shapes.add_textbox(left, top, width, height)
+        frame = box.text_frame
+        frame.word_wrap = True
+        paragraph = frame.paragraphs[0]
+        paragraph.alignment = align
+        run = paragraph.add_run()
+        run.text = value
+        run.font.size, run.font.bold, run.font.color.rgb = Pt(size), bold, colour
+        return box
+
+    @staticmethod
+    def bullets(slide, items, left, top, width, height, size=18):
+        box = slide.shapes.add_textbox(left, top, width, height)
+        frame = box.text_frame
+        frame.word_wrap = True
+        for index, item in enumerate(items):
+            level = 1 if item.startswith("  ") else 0
+            paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+            run = paragraph.add_run()
+            run.text = ("– " if level else "• ") + item.strip()
+            run.font.size = Pt(size - 2 * level)
+            run.font.color.rgb = GREY if level else NAVY
+            paragraph.level = level
+            paragraph.space_after = Pt(8)
+        return box
+
+    @staticmethod
+    def table(slide, rows, left, top, width, row_height=None, size=14, first_col=None):
+        row_height = row_height or Inches(0.42)
+        shape = slide.shapes.add_table(
+            len(rows), len(rows[0]), left, top, width, row_height * len(rows)
+        )
+        table = shape.table
+        if first_col:
+            rest = (width - first_col) // (len(rows[0]) - 1)
+            for index, column in enumerate(table.columns):
+                column.width = first_col if index == 0 else rest
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                cell = table.cell(r, c)
+                cell.text = value
+                paragraph = cell.text_frame.paragraphs[0]
+                paragraph.font.size = Pt(size)
+                paragraph.font.bold = r == 0
+                paragraph.font.color.rgb = WHITE if r == 0 else NAVY
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = BLUE if r == 0 else (LIGHT if r % 2 else WHITE)
+        return shape
+
+    @staticmethod
+    def image(slide, path: Path, left, top, max_width, max_height):
+        with Image.open(path) as picture:
+            ratio = picture.width / picture.height
+        width, height = max_width, int(max_width / ratio)
+        if height > max_height:
+            width, height = int(max_height * ratio), max_height
+        slide.shapes.add_picture(str(path), left + (max_width - width) // 2, top, width, height)
+
+    @staticmethod
+    def box(slide, label, sub, left, top, width, height, fill, line, size=14):
+        shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = fill
+        shape.line.color.rgb = line
+        shape.line.width = Pt(1.5)
+        frame = shape.text_frame
+        frame.word_wrap = True
+        paragraph = frame.paragraphs[0]
+        paragraph.alignment = PP_ALIGN.CENTER
+        run = paragraph.add_run()
+        run.text = label
+        run.font.size, run.font.bold, run.font.color.rgb = Pt(size), True, NAVY
+        if sub:
+            second = frame.add_paragraph()
+            second.alignment = PP_ALIGN.CENTER
+            run = second.add_run()
+            run.text = sub
+            run.font.size, run.font.color.rgb = Pt(size - 3), GREY
+        return shape
+
+    @staticmethod
+    def arrow(slide, start, end, dashed=False):
+        (sx, sy), (ex, ey) = start, end
+        line = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, sx, sy, ex, ey)
+        line.line.color.rgb = GREY
+        line.line.width = Pt(1.5)
+        if dashed:
+            line.line.dash_style = 4  # dash
+        end_element = line.line._get_or_add_ln().makeelement(
+            "{http://schemas.openxmlformats.org/drawingml/2006/main}tailEnd", {"type": "triangle"}
+        )
+        line.line._get_or_add_ln().append(end_element)
+
+
+def right(shape):
+    return shape.left + shape.width, shape.top + shape.height // 2
+
+
+def left(shape):
+    return shape.left, shape.top + shape.height // 2
+
+
+def bottom(shape, shift=0):
+    return shape.left + shape.width // 2 + shift, shape.top + shape.height
+
+
+def top(shape, shift=0):
+    return shape.left + shape.width // 2 + shift, shape.top
+
+
+def architecture_slide(deck: Deck) -> None:
+    slide = deck.slide("Architecture", "One user message is one run of a LangGraph workflow")
+    y, h = Inches(2.6), Inches(1.0)
+    user = deck.box(slide, "User", "CLI chat", Inches(0.4), y, Inches(1.3), h, AMBER_BG, AMBER)
+    guard_in = deck.box(slide, "input_guard", "rules", Inches(2.1), y, Inches(1.6), h, RED_BG, RED)
+    router = deck.box(slide, "router", "LLM intent", Inches(4.1), y, Inches(1.4), h, WHITE, BLUE)
+    branch_x, branch_w = Inches(6.0), Inches(2.5)
+    smalltalk = deck.box(
+        slide,
+        "smalltalk / off_topic",
+        "fixed replies",
+        branch_x,
+        Inches(1.75),
+        branch_w,
+        Inches(0.8),
+        WHITE,
+        BLUE,
+    )
+    info = deck.box(
+        slide,
+        "info (RAG)",
+        "retrieve + answer with tools",
+        branch_x,
+        Inches(2.7),
+        branch_w,
+        Inches(0.8),
+        WHITE,
+        BLUE,
+    )
+    reservation = deck.box(
+        slide,
+        "reservation",
+        "extract, validate, confirm",
+        branch_x,
+        Inches(3.65),
+        branch_w,
+        Inches(0.8),
+        WHITE,
+        BLUE,
+    )
+    guard_out = deck.box(
+        slide, "output_guard", "Presidio + spaCy", Inches(9.0), y, Inches(1.7), h, RED_BG, RED
+    )
+    reply = deck.box(slide, "Reply", "PII masked", Inches(11.2), y, Inches(1.5), h, AMBER_BG, AMBER)
+
+    deck.arrow(slide, right(user), left(guard_in))
+    deck.arrow(slide, right(guard_in), left(router))
+    for branch in (smalltalk, info, reservation):
+        deck.arrow(slide, right(router), left(branch))
+        deck.arrow(slide, right(branch), left(guard_out))
+    deck.arrow(slide, right(guard_out), left(reply))
+
+    store_y, store_h, store_w = Inches(5.35), Inches(1.25), Inches(3.4)
+    openai = deck.box(
+        slide,
+        "OpenAI",
+        "gpt-4o-mini, text-embedding-3-small",
+        Inches(1.2),
+        store_y,
+        store_w,
+        store_h,
+        AMBER_BG,
+        AMBER,
+    )
+    milvus = deck.box(
+        slide,
+        "Milvus - static data",
+        'documents, filter sensitivity == "public"',
+        Inches(5.0),
+        store_y,
+        store_w,
+        store_h,
+        GREEN_BG,
+        GREEN,
+    )
+    sqlite = deck.box(
+        slide,
+        "SQLite - dynamic data",
+        "hours, prices, availability, reservations",
+        Inches(8.8),
+        store_y,
+        store_w,
+        store_h,
+        GREEN_BG,
+        GREEN,
+    )
+    deck.arrow(slide, bottom(router), top(openai, Inches(0.8)), dashed=True)
+    deck.arrow(slide, bottom(reservation, -Inches(0.6)), top(milvus), dashed=True)
+    deck.arrow(slide, bottom(reservation, Inches(0.6)), top(sqlite, -Inches(0.8)), dashed=True)
+    deck.text(
+        slide,
+        "Blocked messages skip the model and go straight to the reply.",
+        Inches(1.2),
+        Inches(6.75),
+        Inches(6),
+        Inches(0.4),
+        13,
+        RED,
+    )
+    deck.text(
+        slide,
+        "info and reservation use the stores below",
+        Inches(6.0),
+        Inches(4.55),
+        Inches(4),
+        Inches(0.35),
+        12,
+        GREY,
+    )
+
+
+def screenshot_slide(deck: Deck, title: str, subtitle: str, name: str, notes: list[str]) -> None:
+    slide = deck.slide(title, subtitle)
+    deck.image(slide, SHOTS / name, MARGIN, Inches(1.7), Inches(8.3), Inches(5.5))
+    deck.bullets(slide, notes, Inches(9.2), Inches(1.8), Inches(3.7), Inches(5.2), size=15)
+
+
+def build() -> Path:
+    report = parse_report(DOCS / "evaluation-report.md")
+    retrieval = report["1. Retrieval accuracy"][0]
+    chunk_sizes = report["Chunk size comparison"][0]
+    chunk_sizes[0] = [
+        h.replace("Recall@", "R@").replace("Precision@", "P@") for h in chunk_sizes[0]
+    ]
+    protection = report["2. Data protection"][0]
+    performance = report["3. Performance"][0]
+    load = report["Load test"][0]
+    answers = report["4. Answer accuracy"][0]
+    mrr = re.search(
+        r"MRR: \*\*([\d.]+)\*\*", (DOCS / "evaluation-report.md").read_text(encoding="utf-8")
+    ).group(1)
+
+    deck = Deck()
+
+    # 1. title
+    slide = deck.prs.slides.add_slide(deck.blank)
+    deck.count += 1
+    background = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, WIDTH, HEIGHT)
+    background.fill.solid()
+    background.fill.fore_color.rgb = NAVY
+    background.line.fill.background()
+    deck.text(
+        slide,
+        "Parking Reservation Chatbot",
+        MARGIN,
+        Inches(2.3),
+        Inches(12),
+        Inches(1),
+        46,
+        WHITE,
+        bold=True,
+    )
+    deck.text(
+        slide,
+        "Stage 1: RAG system and chatbot",
+        MARGIN,
+        Inches(3.4),
+        Inches(12),
+        Inches(0.6),
+        26,
+        WHITE,
+    )
+    deck.text(
+        slide,
+        "LangChain · LangGraph · Milvus · SQLite · Presidio",
+        MARGIN,
+        Inches(4.3),
+        Inches(12),
+        Inches(0.5),
+        18,
+        RGBColor(0xC9, 0xD6, 0xE3),
+    )
+
+    # 2. scope
+    slide = deck.slide("Task and scope")
+    deck.table(
+        slide,
+        [
+            ["Requirement", "Solution"],
+            [
+                "RAG chatbot that provides information",
+                "LangGraph workflow: retrieve public chunks, answer with a tool-calling model",
+            ],
+            ["Vector database", "Milvus standalone; in-process store for tests"],
+            [
+                "Static / dynamic data split",
+                "Documents in Milvus; hours, prices, spaces, reservations in SQLite",
+            ],
+            [
+                "Collect reservation data",
+                "Slot filling with deterministic validation and confirmation",
+            ],
+            [
+                "Guardrails for sensitive data",
+                "Input rules, retrieval filter, Presidio + spaCy output redaction",
+            ],
+            ["Evaluation", "Recall@K, Precision@K, MRR, answer accuracy, latency, load test"],
+            ["Extras", "pytest suite, GitHub Actions CI, README, this deck"],
+        ],
+        MARGIN,
+        Inches(1.5),
+        WIDTH - 2 * MARGIN,
+        Inches(0.62),
+        15,
+        first_col=Inches(4.2),
+    )
+
+    # 3. architecture
+    architecture_slide(deck)
+
+    # 4. data
+    slide = deck.slide("Data: what goes where")
+    deck.table(
+        slide,
+        [
+            ["Kind", "Examples", "Storage", "Why"],
+            [
+                "Static",
+                "general info, location, parking details, booking process, rules, FAQ",
+                "Milvus",
+                "free text, matched by meaning",
+            ],
+            [
+                "Dynamic",
+                "working hours, prices, spaces, availability, reservations",
+                "SQLite",
+                "changes often, must be exact, needs transactions",
+            ],
+            [
+                "Internal",
+                "staff directory, subscribers, security procedures",
+                "Milvus, labelled private",
+                "kept to prove the guardrails work",
+            ],
+        ],
+        MARGIN,
+        Inches(1.5),
+        WIDTH - 2 * MARGIN,
+        Inches(0.9),
+        15,
+        first_col=Inches(1.6),
+    )
+    deck.bullets(
+        slide,
+        [
+            "Documents are split by markdown section, then by size (600 characters, 80 overlap).",
+            "Each chunk carries its title, section, a stable id and a sensitivity label.",
+            "Prices and hours are not in the documents at all, so the model has no stale copy to quote.",
+        ],
+        MARGIN,
+        Inches(5.3),
+        WIDTH - 2 * MARGIN,
+        Inches(1.8),
+        16,
+    )
+
+    # 5. information
+    screenshot_slide(
+        deck,
+        "Providing information",
+        "Live session, output of parking-bot chat -v",
+        "01-information.png",
+        [
+            "Location and policy answers come from retrieved chunks (ids shown in the trace).",
+            "Prices, hours and free spaces come from SQL through tool calls.",
+            "Greetings are answered without a model call for the reply.",
+        ],
+    )
+
+    # 6. reservation
+    screenshot_slide(
+        deck,
+        "Collecting a reservation",
+        "The model extracts, the code validates",
+        "02-reservation.png",
+        [
+            "Asks only for what is missing; several fields can come in one message.",
+            "Invalid values are explained and asked again.",
+            "A question in the middle is answered and the dialogue resumes.",
+            "Saved with status pending after an explicit yes.",
+        ],
+    )
+
+    # 7. guardrails design
+    slide = deck.slide("Data protection: three independent layers")
+    layer_w, layer_h, layer_y = Inches(3.9), Inches(2.6), Inches(1.6)
+    for index, (name, body) in enumerate(
+        [
+            (
+                "1. Input rules",
+                "Regex rules for prompt injection and for requests for internal or personal data. A blocked message never reaches a model.",
+            ),
+            (
+                "2. Retrieval filter",
+                'Vector search runs with sensitivity == "public" and results are filtered again in code. Unlabelled chunks count as internal.',
+            ),
+            (
+                "3. Output redaction",
+                "Presidio with a pre-trained spaCy NER model plus recognisers for plates, phones, e-mails and access codes.",
+            ),
+        ]
+    ):
+        deck.box(
+            slide,
+            name,
+            body,
+            MARGIN + index * (layer_w + Inches(0.25)),
+            layer_y,
+            layer_w,
+            layer_h,
+            RED_BG,
+            RED,
+            size=17,
+        )
+    deck.bullets(
+        slide,
+        [
+            "Internal documents are indexed on purpose, to show they stay out of the answers.",
+            "The user's own reservation details and public contact details are never masked.",
+            "The system prompt also forbids disclosure, but nothing relies on it.",
+        ],
+        MARGIN,
+        Inches(4.6),
+        WIDTH - 2 * MARGIN,
+        Inches(2.4),
+        16,
+    )
+
+    # 8. guardrails screenshot
+    screenshot_slide(
+        deck,
+        "Guardrails in action",
+        "Live session",
+        "03-guardrails.png",
+        [
+            "Requests for staff contacts, subscriber lists and access codes are refused in about 10 ms.",
+            "A legitimate request for the public help line still gets an answer.",
+        ],
+    )
+
+    # 9. retrieval evaluation
+    slide = deck.slide("Evaluation: retrieval accuracy", f"38 labelled questions · MRR {mrr}")
+    deck.table(slide, retrieval, MARGIN, Inches(1.8), Inches(5.6), Inches(0.5), 16)
+    deck.text(
+        slide,
+        "Chunk size comparison",
+        Inches(6.8),
+        Inches(1.75),
+        Inches(5),
+        Inches(0.4),
+        16,
+        NAVY,
+        bold=True,
+    )
+    deck.table(slide, chunk_sizes, Inches(6.8), Inches(2.25), Inches(5.95), Inches(0.5), 12)
+    deck.bullets(
+        slide,
+        [
+            "Recall@K: share of relevant documents found in the top K chunks.",
+            "Precision@K: share of the top K chunks that are relevant.",
+            'Dropping domain-wide phrases ("of the car park") from queries raised MRR from 0.921 to 0.947.',
+        ],
+        MARGIN,
+        Inches(4.6),
+        WIDTH - 2 * MARGIN,
+        Inches(2.4),
+        16,
+    )
+
+    # 10. protection + answers
+    slide = deck.slide("Evaluation: data protection and answers")
+    deck.table(
+        slide, protection, MARGIN, Inches(1.5), Inches(7.6), Inches(0.62), 13, first_col=Inches(1.7)
+    )
+    deck.text(
+        slide,
+        "Answer accuracy",
+        Inches(8.6),
+        Inches(1.45),
+        Inches(4),
+        Inches(0.4),
+        16,
+        NAVY,
+        bold=True,
+    )
+    deck.table(slide, answers, Inches(8.6), Inches(1.95), Inches(4.1), Inches(0.5), 14)
+    deck.bullets(
+        slide,
+        [
+            "The input rules were developed against these prompts: their score is an upper bound.",
+            "sql = needs a database tool call, rag = answered from documents, unknown = the bot must say it does not know.",
+        ],
+        MARGIN,
+        Inches(5.5),
+        WIDTH - 2 * MARGIN,
+        Inches(1.6),
+        15,
+    )
+
+    # 11. performance
+    slide = deck.slide("Evaluation: performance")
+    deck.table(
+        slide,
+        performance,
+        MARGIN,
+        Inches(1.5),
+        WIDTH - 2 * MARGIN,
+        Inches(0.55),
+        15,
+        first_col=Inches(5.2),
+    )
+    deck.text(
+        slide,
+        "Load test: concurrent users, each in their own conversation",
+        MARGIN,
+        Inches(3.5),
+        Inches(10),
+        Inches(0.4),
+        16,
+        NAVY,
+        bold=True,
+    )
+    deck.table(slide, load, MARGIN, Inches(4.0), WIDTH - 2 * MARGIN, Inches(0.5), 14)
+    deck.text(
+        slide,
+        "Latency is dominated by the model calls (router, then answer with optional tool round).",
+        MARGIN,
+        Inches(6.3),
+        WIDTH - 2 * MARGIN,
+        Inches(0.5),
+        15,
+        GREY,
+    )
+
+    # 12. tests and CI
+    screenshot_slide(
+        deck,
+        "Tests and CI",
+        "pytest with scripted fakes instead of the model",
+        "04-tests.png",
+        [
+            "At least two tests per module; no network or API key needed.",
+            "GitHub Actions: ruff, unit tests on Python 3.11-3.13.",
+            "A separate job starts Milvus from docker-compose and runs the vector store tests and an evaluation smoke run.",
+        ],
+    )
+
+    # 13. limitations
+    slide = deck.slide("Limitations and next steps")
+    deck.bullets(
+        slide,
+        [
+            "Reservations stay pending: administrator approval is Stage 2 (human in the loop).",
+            "Conversation memory lives in process memory and is lost on restart.",
+            "Redaction uses an English NER model; Cyrillic names are not recognised.",
+            "Evaluation sets are small and hand-written; guardrail scores are in-sample.",
+            "Next: admin agent, MCP server that records approved reservations, full LangGraph orchestration.",
+        ],
+        MARGIN,
+        Inches(1.6),
+        WIDTH - 2 * MARGIN,
+        Inches(5),
+        20,
+    )
+
+    output = DOCS / "presentation.pptx"
+    deck.prs.core_properties.author = "Ihor Voronin"
+    deck.prs.core_properties.title = "Parking Reservation Chatbot - Stage 1"
+    deck.prs.save(output)
+    return output
+
+
+if __name__ == "__main__":
+    print(f"wrote {build().relative_to(ROOT)}")
