@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import Any
 
@@ -89,6 +90,16 @@ class FakeAssistant:
         if self.answer_text is not None:
             return self.answer_text
         return f"Answer based on {', '.join(sorted({chunk.source for chunk in chunks}))}."
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _clean_environment():
+    # a real key or PARKING_* overrides from the developer's shell must not change the results
+    with pytest.MonkeyPatch.context() as patch:
+        for name in list(os.environ):
+            if name == "OPENAI_API_KEY" or name.startswith("PARKING_"):
+                patch.delenv(name)
+        yield
 
 
 @pytest.fixture
