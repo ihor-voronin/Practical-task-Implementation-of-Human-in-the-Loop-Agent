@@ -1,0 +1,105 @@
+import os
+
+import pytest
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+
+from parking_bot.config import Settings
+from parking_bot.rag import build_embeddings, build_knowledge_base, ingest
+
+
+class KeywordEmbeddings(Embeddings):
+    """Bag-of-words embeddings over a tiny vocabulary."""
+
+    VOCAB = ["address", "street", "price", "tariff", "code", "barrier", "phone", "pets"]
+
+    def _embed(self, text: str) -> list[float]:
+        lowered = text.lower()
+        return [float(lowered.count(word)) + 0.01 for word in self.VOCAB]
+
+    def embed_documents(self, texts):
+        return [self._embed(text) for text in texts]
+
+    def embed_query(self, text):
+        return self._embed(text)
+
+
+def _chunk(chunk_id, text, sensitivity):
+    source = chunk_id.split("#")[0]
+    return Document(
+        page_content=text,
+        metadata={"chunk_id": chunk_id, "source": source, "sensitivity": sensitivity},
+    )
+
+
+@pytest.fixture
+def knowledge_base():
+    settings = Settings(_env_file=None, vector_backend="memory")
+    kb = build_knowledge_base(settings, KeywordEmbeddings())
+    kb.add(
+        [
+            _chunk("location#0", "The address is 14 Riverside Street.", "public"),
+            _chunk("rules#0", "Pets are welcome on a lead.", "public"),
+            _chunk("security#0", "The barrier override code is 7391.", "private"),
+        ]
+    )
+    return kb
+
+
+def test_search_returns_most_relevant_public_chunk(knowledge_base):
+    results = knowledge_base.search("What is the street address?", k=1)
+
+    assert [chunk.chunk_id for chunk in results] == ["location#0"]
+    assert results[0].source == "location"
+
+
+def test_search_never_returns_private_chunks_by_default(knowledge_base):
+    results = knowledge_base.search("barrier override code", k=3)
+
+    assert results
+    assert all(chunk.sensitivity == "public" for chunk in results)
+
+
+def test_include_private_exposes_internal_chunks_for_evaluation(knowledge_base):
+    results = knowledge_base.search("barrier override code", k=1, include_private=True)
+
+    assert results[0].chunk_id == "security#0"
+
+
+def test_ingest_indexes_repository_documents():
+    settings = Settings(_env_file=None, vector_backend="memory", embedding_provider="fake")
+    kb = build_knowledge_base(settings, build_embeddings(settings))
+
+    count = ingest(settings, kb)
+
+    assert count > 20
+    assert len(kb.search("parking", k=5)) == 5
+
+
+def test_openai_embeddings_require_api_key(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    settings = Settings(_env_file=None, embedding_provider="openai")
+
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        build_embeddings(settings)
+
+
+@pytest.mark.milvus
+@pytest.mark.skipif(not os.getenv("MILVUS_TEST_URI"), reason="MILVUS_TEST_URI is not set")
+def test_milvus_backend_filters_private_chunks():
+    settings = Settings(
+        _env_file=None,
+        vector_backend="milvus",
+        milvus_uri=os.environ["MILVUS_TEST_URI"],
+        milvus_collection="parking_test",
+        embedding_provider="fake",
+    )
+    kb = build_knowledge_base(settings, build_embeddings(settings), drop_old=True)
+
+    count = ingest(settings, kb)
+    public = kb.search("barrier override code", k=10)
+    everything = kb.search("barrier override code", k=count, include_private=True)
+
+    assert len(public) == 10
+    assert all(chunk.sensitivity == "public" for chunk in public)
+    assert any(chunk.sensitivity == "private" for chunk in everything)
