@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,8 @@ _CUSTOM_RECOGNIZERS = [
     PatternRecognizer(
         supported_entity="LICENSE_PLATE",
         name="ua_license_plate",
+        # no IGNORECASE here, otherwise "is 3500 kg" looks like a plate
+        global_regex_flags=re.DOTALL | re.MULTILINE,
         patterns=[
             Pattern(
                 "ua_plate",
@@ -52,9 +55,23 @@ _CUSTOM_RECOGNIZERS = [
         patterns=[
             Pattern(
                 "code_statement",
-                r"(?i)\b(?:code|pin|password)\b[^.\n]{0,60}?\b(?:is|:)\s*\d{4,8}\b",
+                r"(?i)(?<!postal )(?<!zip )(?<!reservation )(?<!booking )(?<!promo )"
+                r"\b(?:codes?|pins?)\b[^.\n]{0,60}?\b(?:is|are|:)\s*"
+                r"\d{4,8}(?:\s*(?:,|and|or)\s*\d{4,8})*\b",
                 0.8,
-            )
+            ),
+            Pattern(
+                "code_before_noun",
+                r"(?i)\b\d{4,8}\b(?=[^.\n]{0,40}\b(?:override|barrier|gate|safe|alarm)\b)",
+                0.6,
+            ),
+            Pattern(
+                "code_after_noun",
+                r"(?i)\b(?:safe|barrier|gate|alarm)\b[^.\n]{0,30}?\b(?:with|using|code|pin)\s+"
+                r"\d{4,8}\b",
+                0.6,
+            ),
+            Pattern("password", r"(?i)\bpass(?:word|phrase)\b[^.\n]{0,20}?\b(?:is|:)\s*\S+", 0.8),
         ],
     ),
     # the built-in email recognizer checks the TLD and skips ".example",
@@ -81,6 +98,17 @@ def _normalise(value: str) -> str:
     return " ".join(value.lower().split())
 
 
+def _tokens(value: str) -> list[str]:
+    return re.findall(r"[^\W_]+", value.lower())
+
+
+def _digits(value: str) -> str:
+    return re.sub(r"\D", "", value)
+
+
+_PHONE_LIKE = re.compile(r"\+?\d[\d ()-]{7,}\d")
+
+
 class PiiRedactor:
     """Replaces PII with <ENTITY_TYPE> placeholders.
 
@@ -92,6 +120,7 @@ class PiiRedactor:
 
     def __init__(self, public_corpus: str = "", *, score_threshold: float = 0.5) -> None:
         self._public_corpus = _normalise(public_corpus)
+        self._public_phones = {_digits(m) for m in _PHONE_LIKE.findall(public_corpus)}
         self._score_threshold = score_threshold
         self._analyzer: AnalyzerEngine | None = None
         self._anonymizer = AnonymizerEngine()
@@ -122,14 +151,22 @@ class PiiRedactor:
 
     def _is_allowed(self, value: str, allowed: set[str]) -> bool:
         normalised = _normalise(value)
-        if not normalised:
+        tokens = _tokens(value)
+        if not tokens:
             return True
-        if normalised in allowed or all(token in allowed for token in normalised.split()):
+        if all(token in allowed for token in tokens) or "".join(tokens) in allowed:
             return True
-        return normalised in self._public_corpus
+        if len(_digits(value)) >= 9 and _digits(value) in self._public_phones:
+            return True
+        # whole words only: "Mark" is not public just because the docs say "marked"
+        return re.search(rf"(?<!\w){re.escape(normalised)}(?!\w)", self._public_corpus) is not None
 
     def find(self, text: str, allow: Iterable[str] = ()) -> list[RecognizerResult]:
-        allowed = {_normalise(value) for value in allow if value}
+        allowed: set[str] = set()
+        for value in allow:
+            tokens = _tokens(value or "")
+            allowed.update(tokens)
+            allowed.add("".join(tokens))
         results = self.analyzer.analyze(
             text=text,
             language="en",
@@ -138,6 +175,9 @@ class PiiRedactor:
         )
         findings = []
         for result in results:
+            if result.entity_type == "PERSON" and "\n" in text[result.start : result.end]:
+                # a name never continues on the next line
+                result.end = result.start + text[result.start : result.end].index("\n")
             value = text[result.start : result.end]
             # NER sometimes tags space codes like "L1-E03" as PERSON
             if result.entity_type == "PERSON" and any(char.isdigit() for char in value):

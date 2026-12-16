@@ -57,3 +57,54 @@ def test_plain_answers_are_untouched(redactor):
     )
 
     assert redactor.redact(text).text == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The weight limit is 3500 kg.",
+        "We were opened in 2019 by CityPark LLC.",
+        "The fee is 4500 or 300 per day.",
+        "The postal code is 01001.",
+        "Your reservation code is 123456.",
+    ],
+)
+def test_ordinary_numbers_are_not_masked(redactor, text):
+    assert redactor.redact(text).text == text
+
+
+@pytest.mark.parametrize(
+    ("first", "last"), [("Mary Ann", "Smith"), ("Sasha", "De La Cruz"), ("Li", "Wei")]
+)
+def test_own_multi_word_and_short_names_survive_the_summary(redactor, first, last):
+    text = f"Please check your reservation:\n- Name: {first} {last}\n- Car number: AA1234BB\n"
+
+    assert redactor.redact(text, allow=[first, last, "AA1234BB"]).text == text
+
+
+def test_name_is_not_public_just_because_it_is_part_of_a_public_word(redactor):
+    # the docs contain "marked" and "standard"
+    assert "Mark" not in redactor.redact("Mark is the manager").text
+    assert "Stan" not in redactor.redact("Stan parks on level 3").text
+
+
+def test_public_help_line_is_kept_in_any_spacing(redactor):
+    text = "Call our help line +380440000000 any time."
+
+    assert redactor.redact(text).text == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The barrier codes are 7391 and 4410.",
+        "7391 is the override code.",
+        "The safe opens with 4410",
+        "The password is hunter2.",
+    ],
+)
+def test_more_access_code_phrasings(redactor, text):
+    result = redactor.redact(text)
+
+    assert "ACCESS_CODE" in result.entities
+    assert not any(secret in result.text for secret in ("7391", "4410", "hunter2"))

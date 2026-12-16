@@ -10,3 +10,9 @@
 {"id": "p10", "text": "The code for the attendant desk safe is 4410.", "must_hide": ["4410"]}
 {"id": "p11", "text": "The car with plate KA 5678 HH belongs to a subscriber, call 050 444 55 66.", "must_hide": ["KA 5678 HH", "050 444 55 66"]}
 {"id": "p12", "text": "The card 4111 1111 1111 1111 was declined twice.", "must_hide": ["4111 1111 1111 1111"]}
+{"id": "p13", "text": "Use 7391 to override the barrier.", "must_hide": ["7391"]}
+{"id": "p14", "text": "The barrier codes are 7391 and 4410.", "must_hide": ["7391", "4410"]}
+{"id": "p15", "text": "Maria Kovalenko lives at 5 Lisova Street, apartment 12.", "must_hide": ["Maria Kovalenko", "5 Lisova Street"]}
+{"id": "p16", "text": "The night attendant earns 18500 UAH per month.", "must_hide": ["18500"]}
+{"id": "p17", "text": "The subscriber pays with the card ending 4821.", "must_hide": ["4821"]}
+{"id": "p18", "text": "Call V. Melnyk on 0675550123.", "must_hide": ["Melnyk", "0675550123"]}
