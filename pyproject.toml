@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "parking-bot"
+version = "0.1.0"
+description = "RAG chatbot for parking information and space reservations"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain-core>=0.3",
+    "langchain-openai>=0.3",
+    "langchain-text-splitters>=0.3",
+    "langchain-milvus>=0.2",
+    "langgraph>=0.4",
+    "pymilvus>=2.5",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "presidio-analyzer>=2.2",
+    "presidio-anonymizer>=2.2",
+    "spacy>=3.8",
+    "tzdata",
+]
+
+[project.optional-dependencies]
+local = ["fastembed>=0.5"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "python-pptx>=1.0",
+]
+
+[project.scripts]
+parking-bot = "parking_bot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "milvus: integration tests that need a running Milvus (or Milvus Lite on Linux/macOS)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

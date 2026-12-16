@@ -1,0 +1,32 @@
+from pathlib import Path
+
+from parking_bot.config import Settings
+
+
+def test_defaults_are_sane(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.vector_backend == "milvus"
+    assert settings.top_k > 0
+    assert settings.chunk_overlap < settings.chunk_size
+    assert settings.openai_api_key is None
+
+
+def test_env_overrides(monkeypatch):
+    monkeypatch.setenv("PARKING_TOP_K", "7")
+    monkeypatch.setenv("PARKING_VECTOR_BACKEND", "memory")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    settings = Settings(_env_file=None)
+
+    assert settings.top_k == 7
+    assert settings.vector_backend == "memory"
+    assert settings.openai_api_key == "test-key"
+
+
+def test_derived_paths_and_timezone(tmp_path: Path):
+    settings = Settings(_env_file=None, data_dir=tmp_path, timezone="Europe/Kyiv")
+
+    assert settings.public_docs_dir == tmp_path / "static"
+    assert settings.private_docs_dir == tmp_path / "private"
+    assert settings.tz.key == "Europe/Kyiv"
