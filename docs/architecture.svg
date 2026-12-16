@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 720" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#44546a"/>
+    </marker>
+    <style>
+      .node { fill: #ffffff; stroke: #1f4e79; stroke-width: 1.6; }
+      .guard { fill: #fdecea; stroke: #b3261e; stroke-width: 1.6; }
+      .store { fill: #eaf4ea; stroke: #2e7d32; stroke-width: 1.6; }
+      .ext { fill: #fff8e1; stroke: #b26a00; stroke-width: 1.6; }
+      .frame { fill: #f5f8fc; stroke: #9db4cc; stroke-width: 1.4; stroke-dasharray: 6 4; }
+      .group { fill: none; stroke: #9db4cc; stroke-width: 1.2; stroke-dasharray: 3 3; }
+      .edge { stroke: #44546a; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 5 4; }
+      .title { font-weight: 600; fill: #12263a; }
+      .sub { font-size: 12px; fill: #44546a; }
+      .warn { font-size: 12px; fill: #b3261e; }
+      text { text-anchor: middle; }
+      .left { text-anchor: start; }
+    </style>
+  </defs>
+
+  <rect width="1180" height="720" fill="#ffffff"/>
+  <text x="590" y="36" class="title" font-size="20">Parking Reservation Chatbot - Stage 1 architecture</text>
+
+  <!-- legend -->
+  <rect class="guard" x="30" y="70" width="18" height="14" rx="3"/><text x="56" y="82" class="sub left">guardrail</text>
+  <rect class="store" x="30" y="94" width="18" height="14" rx="3"/><text x="56" y="106" class="sub left">data store</text>
+  <rect class="ext" x="30" y="118" width="18" height="14" rx="3"/><text x="56" y="130" class="sub left">external</text>
+
+  <!-- graph frame -->
+  <rect class="frame" x="180" y="70" width="770" height="390" rx="14"/>
+  <text x="198" y="94" class="title left">LangGraph workflow</text>
+  <text x="932" y="94" class="sub" style="text-anchor:end">state kept per conversation (checkpointer)</text>
+
+  <!-- user and reply -->
+  <rect class="ext" x="30" y="220" width="120" height="70" rx="10"/>
+  <text x="90" y="251" class="title">User</text>
+  <text x="90" y="270" class="sub">message (CLI)</text>
+
+  <rect class="ext" x="1000" y="220" width="150" height="70" rx="10"/>
+  <text x="1075" y="251" class="title">Reply to user</text>
+  <text x="1075" y="270" class="sub">PII already masked</text>
+
+  <!-- nodes -->
+  <rect class="guard" x="205" y="215" width="130" height="80" rx="10"/>
+  <text x="270" y="245" class="title">input_guard</text>
+  <text x="270" y="264" class="sub">rules: injection,</text>
+  <text x="270" y="280" class="sub">internal / personal data</text>
+
+  <rect class="node" x="375" y="215" width="110" height="80" rx="10"/>
+  <text x="430" y="251" class="title">router</text>
+  <text x="430" y="270" class="sub">LLM intent</text>
+
+  <rect class="node" x="530" y="135" width="180" height="45" rx="10"/>
+  <text x="620" y="163" class="title">smalltalk</text>
+
+  <rect class="node" x="530" y="195" width="180" height="45" rx="10"/>
+  <text x="620" y="223" class="title">off_topic</text>
+
+  <rect class="group" x="518" y="255" width="204" height="165" rx="12"/>
+  <rect class="node" x="530" y="265" width="180" height="65" rx="10"/>
+  <text x="620" y="292" class="title">info (RAG)</text>
+  <text x="620" y="311" class="sub">retrieve + answer with tools</text>
+
+  <rect class="node" x="530" y="343" width="180" height="65" rx="10"/>
+  <text x="620" y="370" class="title">reservation</text>
+  <text x="620" y="389" class="sub">extract, validate, confirm</text>
+
+  <rect class="guard" x="770" y="215" width="130" height="80" rx="10"/>
+  <text x="835" y="245" class="title">output_guard</text>
+  <text x="835" y="264" class="sub">Presidio + spaCy</text>
+  <text x="835" y="280" class="sub">PII redaction</text>
+
+  <!-- main flow -->
+  <path class="edge" d="M150,255 L205,255"/>
+  <path class="edge" d="M335,255 L375,255"/>
+  <path class="edge" d="M485,240 C508,240 505,158 530,158"/>
+  <path class="edge" d="M485,250 C508,250 508,218 530,218"/>
+  <path class="edge" d="M485,262 C508,262 508,297 530,297"/>
+  <path class="edge" d="M485,272 C505,272 505,375 530,375"/>
+  <path class="edge" d="M710,158 C742,158 740,240 770,240"/>
+  <path class="edge" d="M710,218 C740,218 742,250 770,250"/>
+  <path class="edge" d="M710,297 C740,297 742,262 770,262"/>
+  <path class="edge" d="M710,375 C745,375 740,272 770,272"/>
+  <path class="edge" d="M900,255 L1000,255"/>
+
+  <!-- blocked shortcut -->
+  <path class="edge dash" d="M270,215 C270,88 835,88 835,215"/>
+  <text x="552" y="112" class="warn">blocked: refusal, the model is never called</text>
+
+  <!-- external systems -->
+  <rect class="ext" x="190" y="525" width="250" height="100" rx="10"/>
+  <text x="315" y="553" class="title">OpenAI</text>
+  <text x="315" y="574" class="sub">gpt-4o-mini: intent, extraction, answers</text>
+  <text x="315" y="591" class="sub">text-embedding-3-small: queries</text>
+
+  <rect class="store" x="480" y="525" width="260" height="100" rx="10"/>
+  <text x="610" y="553" class="title">Milvus (vector store)</text>
+  <text x="610" y="574" class="sub">static data: general info, location,</text>
+  <text x="610" y="590" class="sub">details, booking, rules, FAQ</text>
+  <text x="610" y="610" class="warn">filter: sensitivity == "public"</text>
+
+  <rect class="store" x="780" y="525" width="260" height="100" rx="10"/>
+  <text x="910" y="553" class="title">SQLite (dynamic data)</text>
+  <text x="910" y="574" class="sub">working hours, prices,</text>
+  <text x="910" y="590" class="sub">spaces and availability,</text>
+  <text x="910" y="606" class="sub">reservations (status: pending)</text>
+
+  <path class="edge dash" d="M430,295 C430,400 340,440 330,525"/>
+  <path class="edge dash" d="M560,420 C540,470 380,470 365,525"/>
+  <path class="edge dash" d="M610,420 L610,525"/>
+  <text x="662" y="500" class="sub">top-K chunks</text>
+  <path class="edge dash" d="M670,420 C700,480 880,470 900,525"/>
+  <text x="968" y="500" class="sub">SQL tools, booking</text>
+  <text x="285" y="500" class="sub">LLM calls</text>
+
+  <!-- offline -->
+  <text x="590" y="668" class="title">Offline</text>
+  <text x="590" y="688" class="sub">ingestion: markdown -> sections -> chunks -> embeddings -> Milvus   |   evaluation: Recall@K, Precision@K, MRR, guardrails, accuracy, latency, load -> report</text>
+</svg>
