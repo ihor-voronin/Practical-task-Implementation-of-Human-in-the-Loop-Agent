@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -51,10 +53,23 @@ def _iso(value: datetime) -> str:
     return value.replace(tzinfo=None).isoformat(timespec="minutes")
 
 
+def _locked(method):
+    """Run the method under the repo lock."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class ParkingRepository:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        self._lock = threading.RLock()
 
+    @_locked
     def get_working_hours(self) -> list[WorkingHours]:
         rows = self._conn.execute(
             "SELECT day_of_week, day_name, open_time, close_time "
@@ -62,6 +77,7 @@ class ParkingRepository:
         ).fetchall()
         return [WorkingHours(**dict(row)) for row in rows]
 
+    @_locked
     def get_hours_for(self, day_of_week: int) -> WorkingHours | None:
         row = self._conn.execute(
             "SELECT day_of_week, day_name, open_time, close_time "
@@ -70,12 +86,14 @@ class ParkingRepository:
         ).fetchone()
         return WorkingHours(**dict(row)) if row else None
 
+    @_locked
     def get_prices(self) -> list[Price]:
         rows = self._conn.execute(
             "SELECT tariff, unit, amount, currency, description FROM prices ORDER BY id"
         ).fetchall()
         return [Price(**dict(row)) for row in rows]
 
+    @_locked
     def count_spaces(self) -> dict[str, int]:
         """Total active spaces per type."""
         rows = self._conn.execute(
@@ -84,6 +102,7 @@ class ParkingRepository:
         ).fetchall()
         return {row["space_type"]: row["total"] for row in rows}
 
+    @_locked
     def count_available(self, start_at: datetime, end_at: datetime) -> dict[str, int]:
         """Free spaces per type for the period."""
         if start_at >= end_at:
@@ -108,6 +127,7 @@ class ParkingRepository:
         free.update({row["space_type"]: row["free"] for row in rows})
         return free
 
+    @_locked
     def create_reservation(
         self,
         *,
@@ -179,6 +199,7 @@ class ParkingRepository:
             status="pending",
         )
 
+    @_locked
     def get_reservation(self, reservation_id: int) -> Reservation | None:
         row = self._conn.execute(
             "SELECT r.id, r.first_name, r.last_name, r.car_number, s.label AS space_label, "
