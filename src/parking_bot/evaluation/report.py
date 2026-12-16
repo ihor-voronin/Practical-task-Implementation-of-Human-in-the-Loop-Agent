@@ -98,8 +98,8 @@ def render_report(run: EvaluationRun) -> str:
         plain = run.retrieval_unfocused
         top_k = max(plain.by_k)
         out += [
-            'Before embedding, phrases that every document shares ("of the car park") are '
-            f"dropped from the query. With the queries embedded as typed: MRR {plain.mrr:.3f}, "
+            'Before embedding, phrases that every document shares ("the car park") are '
+            f'replaced with "it". With the queries embedded as typed: MRR {plain.mrr:.3f}, '
             f"Recall@{top_k} {plain.by_k[top_k]['recall']:.3f}.",
             "",
         ]
@@ -263,6 +263,8 @@ def render_report(run: EvaluationRun) -> str:
         "their scores are in-sample and should be read as an upper bound. Prompts phrased "
         "differently can get past the rules, which is why the retrieval filter and the output "
         "redaction exist as independent layers.",
+        "- The query focusing rule and the chunk size were chosen with these same retrieval "
+        "questions, so the retrieval scores are optimistic too.",
         "- Output redaction relies on an English NER model and a few patterns. Names written "
         "in Cyrillic, home addresses, salaries and bare card suffixes are not recognised; the "
         "sample set contains such cases on purpose.",
