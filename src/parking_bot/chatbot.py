@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -13,9 +14,12 @@ from parking_bot.assistant import LLMAssistant, build_chat_model
 from parking_bot.config import Settings
 from parking_bot.db import ParkingRepository, connect, init_db
 from parking_bot.graph import Dependencies, build_graph
+from parking_bot.graph.nodes import TECHNICAL_ERROR
 from parking_bot.guardrails import PiiRedactor
 from parking_bot.rag import KnowledgeBase, build_embeddings, build_knowledge_base, ingest
 from parking_bot.tools import build_sql_tools
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class ChatTurn:
     redactions: list[str] = field(default_factory=list)
     reservation_id: int | None = None
     latency_s: float = 0.0
+    error: bool = False
 
 
 class ChatBot:
@@ -41,10 +46,21 @@ class ChatBot:
 
     def ask(self, message: str, thread_id: str = "default") -> ChatTurn:
         started = time.perf_counter()
-        state = self._graph.invoke(
-            {"messages": [HumanMessage(message)]},
-            config={"configurable": {"thread_id": thread_id}},
-        )
+        try:
+            state = self._graph.invoke(
+                {"messages": [HumanMessage(message)]},
+                config={"configurable": {"thread_id": thread_id}},
+            )
+        except Exception:
+            # model timeout, rate limit, vector store down... the chat must survive it
+            logger.exception("Turn failed")
+            return ChatTurn(
+                answer=TECHNICAL_ERROR,
+                intent="error",
+                blocked=False,
+                error=True,
+                latency_s=time.perf_counter() - started,
+            )
         return ChatTurn(
             answer=state["answer"],
             intent=state.get("intent") or "",
@@ -80,6 +96,11 @@ def build_dependencies(
         if settings.vector_backend == "memory":
             # memory store is empty on start, index right away
             ingest(settings, knowledge_base)
+        elif knowledge_base.is_empty():
+            raise RuntimeError(
+                f"The '{settings.milvus_collection}' collection is empty. "
+                "Run 'parking-bot ingest' first."
+            )
 
     return Dependencies(
         assistant=LLMAssistant(build_chat_model(settings), build_sql_tools(repository, clock)),
