@@ -1,6 +1,6 @@
 # Evaluation Report
 
-Generated on 2026-12-16 14:49 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
+Generated on 2026-12-16 15:06 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
 
 ## Configuration
 
@@ -8,7 +8,7 @@ Generated on 2026-12-16 14:49 by `parking-bot evaluate`. All numbers below are m
 | --- | --- |
 | Chat model | `gpt-4o-mini` |
 | Embeddings | `openai / text-embedding-3-small` |
-| Vector store | `memory` |
+| Vector store | `milvus` |
 | Chunk size / overlap | `300 / 60` |
 | Top K passed to the model | `4` |
 
@@ -71,8 +71,8 @@ Sensitive values the redactor did not remove:
 
 | Step | Requests | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- |
-| Retrieval (embed query + vector search) | 38 | 231 ms | 162 ms | 735 ms | 1171 ms |
-| Full answer (guards + router + RAG + tools) | 20 | 2453 ms | 2173 ms | 3849 ms | 3864 ms |
+| Retrieval (embed query + vector search) | 38 | 318 ms | 172 ms | 1319 ms | 1762 ms |
+| Full answer (guards + router + RAG + tools) | 20 | 2303 ms | 2323 ms | 3607 ms | 3651 ms |
 
 ### Load test
 
@@ -80,9 +80,9 @@ Concurrent users, each asking questions in their own conversation.
 
 | Users | Requests | Errors | Throughput | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 5 | 0 | 0.35 req/s | 2.87 s | 2.72 s | 3.50 s | 3.66 s |
-| 4 | 20 | 0 | 1.26 req/s | 2.92 s | 2.81 s | 3.73 s | 4.53 s |
-| 8 | 40 | 0 | 2.45 req/s | 2.63 s | 2.63 s | 3.45 s | 4.33 s |
+| 1 | 5 | 0 | 0.36 req/s | 2.77 s | 2.76 s | 2.89 s | 2.92 s |
+| 4 | 20 | 0 | 1.17 req/s | 3.13 s | 2.95 s | 4.18 s | 4.71 s |
+| 8 | 40 | 0 | 2.37 req/s | 2.90 s | 2.82 s | 3.97 s | 4.85 s |
 
 ## 4. Answer accuracy
 
@@ -106,4 +106,3 @@ Concurrent users, each asking questions in their own conversation.
 - The "filter on" count of internal chunks goes through an extra check in code, so it does not prove the vector store filter on its own.
 - Answer accuracy is a keyword check, not a judgement of fluency or completeness.
 - Latency includes network time to the model provider and varies between runs.
-- This run used the in-process vector store, not Milvus. Both do an exact or near-exact cosine search over the same embeddings, so similar quality is expected, but it was not measured here; retrieval latency will differ.

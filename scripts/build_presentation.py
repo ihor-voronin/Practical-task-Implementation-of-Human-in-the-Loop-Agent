@@ -675,7 +675,7 @@ def build() -> Path:
             "Reservations stay pending: administrator approval is Stage 2 (human in the loop).",
             "Conversation memory lives in process memory and is lost on restart.",
             "Redaction uses an English NER model; Cyrillic names, addresses and salaries are missed.",
-            "Evaluation sets are small; guardrail scores are in-sample; this run used the in-process store, not Milvus.",
+            "Evaluation sets are small and hand-written; guardrail and retrieval scores are in-sample.",
             "Next: admin agent, MCP server that records approved reservations, full LangGraph orchestration.",
         ],
         MARGIN,

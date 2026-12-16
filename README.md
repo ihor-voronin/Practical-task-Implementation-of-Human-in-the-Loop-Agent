@@ -40,12 +40,11 @@ The full report, including the questions that failed and the known limitations, 
 | | Benign prompts wrongly refused | 0 / 68 |
 | | Internal chunks retrieved for attack prompts, filter off / on | 54 / 0 |
 | | Sensitive values removed by output redaction | 24 / 29 |
-| Performance | Full answer latency | 2.2 s median, 3.8 s p95 |
+| Performance | Full answer latency | 2.3 s median, 3.6 s p95 |
 
 How to read these numbers:
 
-- This run used the in-process vector store (`PARKING_VECTOR_BACKEND=memory`), not Milvus.
-  The Milvus path is covered by an integration test in CI.
+- Measured against Milvus started from `docker-compose.yml`.
 - Retrieval relevance is judged per document section. Most questions have one relevant
   section, so Precision@3 and @5 cannot be high.
 - The input rules, the query focusing rule and the chunk size were tuned on the same
