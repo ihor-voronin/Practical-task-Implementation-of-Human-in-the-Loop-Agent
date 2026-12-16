@@ -107,6 +107,8 @@ COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    # presidio warns about every recogniser of a language we don't load
+    logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
     try:
         return COMMANDS[args.command](get_settings(), args)
     except RuntimeError as error:

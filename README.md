@@ -1,5 +1,7 @@
 # Parking Reservation Chatbot
 
+[![CI](https://github.com/ihor-voronin/Practical-task-RAG-System-and-Chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/ihor-voronin/Practical-task-RAG-System-and-Chatbot/actions/workflows/ci.yml)
+
 A chatbot for the (fictional) CityPark Central car park. It answers questions about the car
 park and collects the details needed to reserve a space. Built with **LangChain** and
 **LangGraph** on a **Retrieval-Augmented Generation** architecture, with **Milvus** as the
@@ -20,7 +22,9 @@ This repository covers **Stage 1: RAG system and chatbot**.
 | Guardrails against exposing sensitive data | Three independent layers: input rules, a retrieval filter on document sensitivity, and output redaction with Presidio and a pre-trained spaCy NER model | [`guardrails/`](src/parking_bot/guardrails) |
 | Evaluation (latency, Recall@K, Precision) | `parking-bot evaluate` measures retrieval quality, each protection layer, answer accuracy, latency percentiles and a small load test, and writes a report | [`evaluation/`](src/parking_bot/evaluation), [report](docs/evaluation-report.md) |
 | Automated tests | pytest, at least two tests for every module, no network or API key needed | [`tests/`](tests) |
-| CI | GitHub Actions: lint, unit tests on three Python versions, Milvus integration tests | [`ci.yml`](.github/workflows/ci.yml) |
+| CI/CD | GitHub Actions: lint, unit tests on three Python versions, Milvus integration tests, image build; a release workflow publishes the image | [`ci.yml`](.github/workflows/ci.yml), [`release.yml`](.github/workflows/release.yml) |
+| Infrastructure as code | The whole stack (Milvus and the chatbot) is described in Compose and a Dockerfile | [`docker-compose.yml`](docker-compose.yml), [`Dockerfile`](Dockerfile) |
+| Presentation | 13 slides with screenshots of live sessions | [`docs/presentation.pptx`](docs/presentation.pptx) |
 
 More detail on the design is in [docs/architecture.md](docs/architecture.md).
 
@@ -57,8 +61,8 @@ How to read these numbers:
 Requirements: Python 3.11 or newer, Docker (for Milvus) and an OpenAI API key.
 
 ```bash
-git clone <repository-url>
-cd parking-reservation-chatbot
+git clone https://github.com/ihor-voronin/Practical-task-RAG-System-and-Chatbot.git
+cd Practical-task-RAG-System-and-Chatbot
 
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
@@ -71,6 +75,17 @@ cp .env.example .env                 # then put your OPENAI_API_KEY into .env
 docker compose up -d --wait          # start Milvus
 parking-bot init-db                  # create the SQLite database with reference data
 parking-bot ingest                   # split the documents and index them in Milvus
+```
+
+### Running everything in Docker
+
+No local Python needed, only Docker and a `.env` file with the key:
+
+```bash
+cp .env.example .env                              # put your OPENAI_API_KEY into .env
+docker compose up -d --wait                       # Milvus
+docker compose run --rm bot ingest                # index the documents
+docker compose run --rm bot                       # chat
 ```
 
 ### Running without Docker or without an API key
@@ -166,8 +181,9 @@ Settings are read from environment variables or a `.env` file (see [`.env.exampl
 │   └── cli.py             command line interface
 ├── tests/                 pytest suite
 ├── scripts/               helper scripts for the documentation artefacts
-├── docker-compose.yml     Milvus standalone
-└── .github/workflows/     CI
+├── Dockerfile             image of the chatbot
+├── docker-compose.yml     Milvus standalone and the chatbot
+└── .github/workflows/     CI and release
 ```
 
 ## Tests
@@ -182,6 +198,15 @@ MILVUS_TEST_URI=http://localhost:19530 pytest -m milvus
 
 The language model is replaced by scripted fakes in the tests, so the suite is deterministic
 and free to run.
+
+## CI/CD
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | ruff, unit tests on Python 3.11-3.13, vector store tests and an evaluation smoke run against Milvus from `docker-compose.yml`, build of the chatbot image |
+| [`release.yml`](.github/workflows/release.yml) | a `v*` tag or a manual start | builds the image and pushes it to `ghcr.io/ihor-voronin/practical-task-rag-system-and-chatbot` |
+
+The evaluation smoke run uses fake embeddings and no language model, so CI needs no secrets.
 
 ## Data protection in short
 

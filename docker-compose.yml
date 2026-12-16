@@ -1,5 +1,22 @@
 # Milvus standalone with embedded etcd and local storage, one container is enough here.
+# The chatbot itself is optional: docker compose run --rm bot
 services:
+  bot:
+    build: .
+    image: parking-bot:local
+    profiles: ["bot"]
+    env_file: .env
+    environment:
+      PARKING_VECTOR_BACKEND: milvus
+      PARKING_MILVUS_URI: http://milvus:19530
+    volumes:
+      - bot_data:/app/var
+    depends_on:
+      milvus:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
+
   milvus:
     image: milvusdb/milvus:v3.0.8
     container_name: parking-milvus
@@ -38,3 +55,4 @@ configs:
 
 volumes:
   milvus_data:
+  bot_data:
