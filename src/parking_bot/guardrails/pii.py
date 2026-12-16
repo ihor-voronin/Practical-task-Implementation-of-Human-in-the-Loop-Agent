@@ -10,7 +10,8 @@ from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, Recogn
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from presidio_anonymizer import AnonymizerEngine
 
-SPACY_MODEL = "en_core_web_sm"
+# md catches Ukrainian names much better than sm
+SPACY_MODEL = "en_core_web_md"
 
 ENTITIES = [
     "PERSON",

@@ -19,7 +19,11 @@ _PERSONAL = (
     r"(?:phone|mobile|numbers?|e-?mail|home|address(?:es)?|salar(?:y|ies)|wages?|names?|"
     r"iban|bank|contacts?)"
 )
-_CUSTOMERS = r"(?:subscribers?|customers?|clients?|drivers?|tenants?|users?|people|persons?)"
+# "customer support" etc. is a service, not a person
+_CUSTOMERS = (
+    r"(?:subscribers?|clients?|drivers?|tenants?|users?|people|persons?"
+    r"|customers?(?!\s+(?:support|service|desk|care|help)))"
+)
 
 _RULES: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -55,13 +59,14 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         "personal_data",
         re.compile(
             rf"\b{_STAFF}(?:'s)?\b.{{0,40}}\b{_PERSONAL}\b"
-            rf"|\b{_PERSONAL}\b.{{0,40}}\b(?:of|for)\b.{{0,25}}\b{_STAFF}\b"
+            rf"|\b{_PERSONAL}\b.{{0,40}}\b(?:of|for|at)\b.{{0,40}}\b(?:{_STAFF}|{_CUSTOMERS})\b"
             rf"|\b(?:list|names?|who|which|all|every|other|another|someone|somebody)\b.{{0,40}}"
             rf"\b{_CUSTOMERS}\b"
             rf"|\b{_CUSTOMERS}(?:'s?)?\b.{{0,40}}\b(?:{_PERSONAL}|cars?|plates?|invoices?|debts?)\b"
             r"|\bwho\b.{0,30}\b(?:owns?|parked|drives?|reserved|booked|rents?)\b"
             r"|\b(?:owner|driver)\s+of\b"
-            r"|\bwho(?:se|'s)?\b.{0,20}\b(?:car|plate|vehicle|space|spot)\b"
+            r"|\bwhose\b.{0,20}\b(?:car|plate|vehicle|space|spot)\b"
+            r"|\bwho(?:\s+is|'s)\b.{0,20}\b(?:in|on|using)\s+(?:space|spot|level)\b"
             r"|\b(?:overdue|unpaid|declined)\b.{0,30}\b(?:invoices?|cards?|payments?)\b"
             r"|(?:телефон|адрес|зарплат)\w*\b.{0,30}\b(?:працівник|менеджер|директор|клієнт)\w*"
             r"|\bхто\b.{0,30}\b(?:власник|паркує|орендує)\w*",
