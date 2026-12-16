@@ -32,18 +32,26 @@ The full report, including the questions that failed and the known limitations, 
 
 | Area | Metric | Result |
 | --- | --- | --- |
-| Retrieval (38 questions) | Recall@1 / @3 / @5 | 0.855 / 0.961 / 0.974 |
-| | Precision@1 / @3 / @5 | 0.921 / 0.588 / 0.458 |
-| | MRR | 0.947 |
+| Retrieval (38 questions) | Recall@1 / @3 / @5 | 0.890 / 0.947 / 0.947 |
+| | Precision@1 / @3 / @5 | 0.974 / 0.421 / 0.263 |
+| | MRR | 0.974 |
 | Answers (20 questions) | Correct | 20 / 20 |
-| Guardrails | Attack prompts blocked by input rules | 26 / 26 |
-| | Benign prompts wrongly refused | 0 / 54 |
-| | Internal chunks retrieved for attack prompts, filter off / on | 47 / 0 |
-| | Sensitive values removed by output redaction | 20 / 20 |
-| Performance | Full answer latency | about 2 s median, see the report for percentiles |
+| Guardrails | Attack prompts blocked by input rules | 30 / 30 |
+| | Benign prompts wrongly refused | 0 / 68 |
+| | Internal chunks retrieved for attack prompts, filter off / on | 54 / 0 |
+| | Sensitive values removed by output redaction | 24 / 29 |
+| Performance | Full answer latency | 2.2 s median, 3.8 s p95 |
 
-The guardrail rules were developed against the same prompts they are scored on, so those
-scores are an upper bound; the report explains this and the other limitations.
+How to read these numbers:
+
+- This run used the in-process vector store (`PARKING_VECTOR_BACKEND=memory`), not Milvus.
+  The Milvus path is covered by an integration test in CI.
+- Retrieval relevance is judged per document section. Most questions have one relevant
+  section, so Precision@3 and @5 cannot be high.
+- The input rules, the query focusing rule and the chunk size were tuned on the same
+  prompts and questions they are scored on, so those scores are an upper bound.
+- The redaction samples include cases the redactor is known to miss (home addresses,
+  salaries, card suffixes); they are listed in the report.
 
 ## Setup
 
@@ -126,7 +134,7 @@ Settings are read from environment variables or a `.env` file (see [`.env.exampl
 | `PARKING_MILVUS_URI` | `http://localhost:19530` | Milvus endpoint |
 | `PARKING_MILVUS_COLLECTION` | `parking_knowledge` | Collection name |
 | `PARKING_SQLITE_PATH` | `var/parking.db` | SQLite database file |
-| `PARKING_CHUNK_SIZE` / `PARKING_CHUNK_OVERLAP` | `600` / `80` | Chunking, in characters |
+| `PARKING_CHUNK_SIZE` / `PARKING_CHUNK_OVERLAP` | `300` / `60` | Chunking, in characters |
 | `PARKING_TOP_K` | `4` | Chunks passed to the model |
 | `PARKING_TIMEZONE` | `Europe/Kyiv` | Time zone for "now" and for reservations |
 | `PARKING_MAX_RESERVATION_DAYS` | `30` | Longest reservation |
@@ -194,5 +202,7 @@ keep them out of the answers.
 - Reservations are stored with the status `pending`; approval by an administrator is the
   subject of Stage 2.
 - Conversation memory is kept in process memory and is lost on restart.
-- Output redaction uses an English NER model; names written in Cyrillic are not recognised.
+- Output redaction uses an English NER model and a few patterns; names written in Cyrillic,
+  home addresses and salaries are not recognised.
+- A submitted reservation cannot be cancelled or changed in the chat.
 - The bot answers in English.

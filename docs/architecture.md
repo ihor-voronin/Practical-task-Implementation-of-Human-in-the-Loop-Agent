@@ -18,7 +18,7 @@
 | Dynamic | working hours, prices, spaces, availability, reservations | SQLite | changes often, must be exact, needs transactions |
 | Internal | staff directory, subscriber list, security procedures | Milvus, labelled `private` | present to prove the guardrails work |
 
-Documents are split by markdown section, then by size (600 characters, 80 overlap). Each
+Documents are split by markdown section, then by size (300 characters, 60 overlap). Each
 chunk is prefixed with its document title and section heading and gets a stable id such as
 `location#0`.
 
@@ -45,7 +45,7 @@ flowchart LR
 
 | Node | Responsibility |
 | --- | --- |
-| `input_guard` | Regex rules for prompt injection and for requests for internal or personal data. A blocked message gets a fixed refusal and never reaches a model. |
+| `input_guard` | Regex rules for prompt injection and for requests for internal or personal data. A blocked message gets a fixed refusal, never reaches a model and is not kept in the conversation history. |
 | `router` | The model classifies the message as `info`, `reservation`, `smalltalk` or `off_topic`. While a reservation is in progress only a clear question leaves the reservation branch. |
 | `info` | Retrieves the top K public chunks and asks the model to answer from them. The model can call three SQL tools: `get_working_hours`, `get_prices`, `check_availability`. |
 | `reservation` | Slot filling: extract values, validate, ask for the next missing field, summarise, confirm, save. |
@@ -109,6 +109,6 @@ nothing relies on that instruction.
 - **Tools for dynamic facts.** Prices and hours are not in the documents at all, so the
   model has no stale copy to quote.
 - **Query focusing.** Every document is about the car park, so phrases like "of the car
-  park" are removed from the query before embedding. Without this the address chunk ranked
-  12th for "What is the address of the car park?".
+  park" are replaced with "it" before embedding, so they stop pulling the query towards
+  every chunk that repeats them. The report shows the MRR with and without it.
 - **Closed by default.** A chunk without a sensitivity label is treated as internal.
