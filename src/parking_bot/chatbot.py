@@ -1,0 +1,90 @@
+"""Wires the components together and exposes ChatBot.ask()."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from langchain_core.messages import HumanMessage
+from langgraph.graph.state import CompiledStateGraph
+
+from parking_bot.assistant import LLMAssistant, build_chat_model
+from parking_bot.config import Settings
+from parking_bot.db import ParkingRepository, connect, init_db
+from parking_bot.graph import Dependencies, build_graph
+from parking_bot.guardrails import PiiRedactor
+from parking_bot.rag import build_embeddings, build_knowledge_base, ingest
+from parking_bot.tools import build_sql_tools
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    answer: str
+    intent: str
+    blocked: bool
+    retrieved: list[str] = field(default_factory=list)
+    redactions: list[str] = field(default_factory=list)
+    reservation_id: int | None = None
+    latency_s: float = 0.0
+
+
+class ChatBot:
+    """Thin wrapper over the compiled graph."""
+
+    def __init__(self, graph: CompiledStateGraph) -> None:
+        self._graph = graph
+
+    @property
+    def graph(self) -> CompiledStateGraph:
+        return self._graph
+
+    def ask(self, message: str, thread_id: str = "default") -> ChatTurn:
+        started = time.perf_counter()
+        state = self._graph.invoke(
+            {"messages": [HumanMessage(message)]},
+            config={"configurable": {"thread_id": thread_id}},
+        )
+        return ChatTurn(
+            answer=state["answer"],
+            intent=state.get("intent") or "",
+            blocked=bool(state.get("blocked")),
+            retrieved=list(state.get("retrieved") or []),
+            redactions=list(state.get("redactions") or []),
+            reservation_id=state.get("reservation_id"),
+            latency_s=time.perf_counter() - started,
+        )
+
+
+def make_clock(settings: Settings):
+    def clock() -> datetime:
+        return datetime.now(settings.tz).replace(tzinfo=None, second=0, microsecond=0)
+
+    return clock
+
+
+def build_dependencies(settings: Settings) -> Dependencies:
+    """Build the real dependencies from settings."""
+    connection = connect(settings.sqlite_path)
+    init_db(connection)
+    repository = ParkingRepository(connection)
+    clock = make_clock(settings)
+
+    knowledge_base = build_knowledge_base(settings, build_embeddings(settings))
+    if settings.vector_backend == "memory":
+        # memory store is empty on start, index right away
+        ingest(settings, knowledge_base)
+
+    return Dependencies(
+        assistant=LLMAssistant(build_chat_model(settings), build_sql_tools(repository, clock)),
+        knowledge_base=knowledge_base,
+        repository=repository,
+        redactor=PiiRedactor.from_public_docs(settings.public_docs_dir),
+        clock=clock,
+        top_k=settings.top_k,
+        max_reservation_days=settings.max_reservation_days,
+    )
+
+
+def build_chatbot(settings: Settings) -> ChatBot:
+    return ChatBot(build_graph(build_dependencies(settings)))
