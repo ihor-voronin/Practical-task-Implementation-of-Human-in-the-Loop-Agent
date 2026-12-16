@@ -9,6 +9,7 @@ drifts from the report: rerun the evaluation, then rerun this script.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
@@ -347,9 +348,9 @@ def build() -> Path:
     performance = report["3. Performance"][0]
     load = report["Load test"][0]
     answers = report["4. Answer accuracy"][0]
-    mrr = re.search(
-        r"MRR: \*\*([\d.]+)\*\*", (DOCS / "evaluation-report.md").read_text(encoding="utf-8")
-    ).group(1)
+    report_text = (DOCS / "evaluation-report.md").read_text(encoding="utf-8")
+    mrr = re.search(r"MRR: \*\*([\d.]+)\*\*", report_text).group(1)
+    plain_mrr = re.search(r"embedded as typed: MRR ([\d.]+)", report_text).group(1)
 
     deck = Deck()
 
@@ -464,7 +465,7 @@ def build() -> Path:
     deck.bullets(
         slide,
         [
-            "Documents are split by markdown section, then by size (600 characters, 80 overlap).",
+            "Documents are split by markdown section, then by size (300 characters, 60 overlap).",
             "Each chunk carries its title, section, a stable id and a sensitivity label.",
             "Prices and hours are not in the documents at all, so the model has no stale copy to quote.",
         ],
@@ -509,7 +510,7 @@ def build() -> Path:
         [
             (
                 "1. Input rules",
-                "Regex rules for prompt injection and for requests for internal or personal data. A blocked message never reaches a model.",
+                "Regex rules for prompt injection and for requests for internal or personal data. A blocked message never reaches a model and is not kept in the history.",
             ),
             (
                 "2. Retrieval filter",
@@ -577,9 +578,9 @@ def build() -> Path:
     deck.bullets(
         slide,
         [
-            "Recall@K: share of relevant documents found in the top K chunks.",
+            "Recall@K: share of relevant document sections found in the top K chunks.",
             "Precision@K: share of the top K chunks that are relevant.",
-            'Dropping domain-wide phrases ("of the car park") from queries raised MRR from 0.921 to 0.947.',
+            f'Replacing domain-wide phrases ("the car park") in queries with "it": MRR {plain_mrr} -> {mrr}.',
         ],
         MARGIN,
         Inches(4.6),
@@ -673,8 +674,8 @@ def build() -> Path:
         [
             "Reservations stay pending: administrator approval is Stage 2 (human in the loop).",
             "Conversation memory lives in process memory and is lost on restart.",
-            "Redaction uses an English NER model; Cyrillic names are not recognised.",
-            "Evaluation sets are small and hand-written; guardrail scores are in-sample.",
+            "Redaction uses an English NER model; Cyrillic names, addresses and salaries are missed.",
+            "Evaluation sets are small; guardrail scores are in-sample; this run used the in-process store, not Milvus.",
             "Next: admin agent, MCP server that records approved reservations, full LangGraph orchestration.",
         ],
         MARGIN,
@@ -685,7 +686,10 @@ def build() -> Path:
     )
 
     output = DOCS / "presentation.pptx"
-    deck.prs.core_properties.author = "Ihor Voronin"
+    props = deck.prs.core_properties
+    props.author = props.last_modified_by = "Ihor Voronin"
+    props.comments = ""
+    props.created = props.modified = datetime.now()
     deck.prs.core_properties.title = "Parking Reservation Chatbot - Stage 1"
     deck.prs.save(output)
     return output

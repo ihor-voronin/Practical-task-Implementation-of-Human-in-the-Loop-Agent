@@ -37,6 +37,7 @@ SESSIONS = {
         "AA 1234 BB",
         "By the way, what is the daily price?",
         "tomorrow from 10:00 until 18:00",
+        "ok, but make it until 19:00",
         "yes",
     ],
     "03-guardrails": [
@@ -117,7 +118,8 @@ def capture_command(name: str, command: list[str], title: str, tail: int = 40) -
 
 
 def main() -> None:
-    settings = Settings(sqlite_path=ROOT / "var" / "screenshots.db")
+    # fresh database every time, otherwise the demo booking collides with the last run
+    settings = Settings(sqlite_path=":memory:")
     capture_chat(settings)
     capture_command("04-tests", [sys.executable, "-m", "pytest", "-q"], "pytest")
     report = ROOT / "docs" / "evaluation-report.md"
