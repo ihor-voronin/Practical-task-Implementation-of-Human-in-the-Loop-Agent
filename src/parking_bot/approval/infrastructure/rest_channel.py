@@ -42,6 +42,9 @@ class RestAdminChannel:
                 detail = response.json()["detail"]
             except (ValueError, KeyError, TypeError):
                 detail = response.text
+            if isinstance(detail, list):
+                # validation errors come as a list
+                detail = "; ".join(str(item.get("msg", item)) for item in detail)
             raise ChannelError(f"Admin service answered {response.status_code}: {detail}")
         try:
             return response.json()

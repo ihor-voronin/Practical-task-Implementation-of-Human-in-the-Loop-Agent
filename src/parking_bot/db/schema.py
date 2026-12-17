@@ -94,7 +94,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
     return conn
 
 
-# added in stage 2
+# columns an older parking.db may lack
 _RESERVATION_COLUMNS = [
     ("approval_request_id", "INTEGER"),
     ("admin_comment", "TEXT"),

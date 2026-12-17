@@ -16,6 +16,9 @@ DecidedBy = Literal["administrator", "agent"]
 FINAL_STATUSES = ("approved", "refused")
 
 
+MAX_COMMENT = 500
+
+
 class AlreadyDecidedError(Exception):
     pass
 
@@ -54,7 +57,7 @@ class ApprovalRequest:
         self.agent_note = None
 
     def ask_clarification(self, note: str, about: str | None = None) -> None:
-        """Back to pending with a note for the admin."""
+        """Back to pending with a note for the administrator."""
         self._ensure_open()
         if about is not None and about != self.admin_reply:
             # the admin wrote again in the meantime, that reply is read first

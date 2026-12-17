@@ -90,6 +90,7 @@ function Run-Commands($name, $lines, $commands, $wait) {
 }
 if (-not $Only -or $Only -eq "approval") {
   $env:PARKING_ADMIN_DB_PATH = "var\shots-admin.db"
+  Remove-Item (Join-Path $root "var\shots-admin.db") -ErrorAction SilentlyContinue
   $api = Start-Process (Join-Path $root ".venv\Scripts\parking-bot.exe") -ArgumentList "admin-api --port 8010" -WorkingDirectory $root -WindowStyle Hidden -PassThru
   try {
     Start-Sleep -Seconds 8

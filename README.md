@@ -40,7 +40,7 @@ Notes:
 - If the admin service is down, the reservation is still stored. The request is sent on
   the user's next message or with `parking-bot sync-approvals`.
 - What the administrator writes reaches the customer only through the output guard, so
-  staff names and phone numbers in a comment are masked.
+  phone numbers and most names in a comment are masked.
 - A reservation made in another chat is shown only to someone who gives both its number
   and the car number.
 
@@ -91,8 +91,8 @@ How to read these numbers:
   section, so Precision@3 and @5 cannot be high.
 - The input rules, the query focusing rule and the chunk size were tuned on the same
   prompts and questions they are scored on, so those scores are an upper bound.
-- The prompt that reads administrator replies was adjusted on these same replies (first
-  run 19 / 20), so that score is in-sample too. Only the decision is scored.
+- The prompt that reads administrator replies was adjusted on these same replies, so that
+  score is in-sample too. Only the decision is scored.
 - The redaction samples include cases the redactor is known to miss (home addresses,
   salaries, card suffixes); they are listed in the report.
 

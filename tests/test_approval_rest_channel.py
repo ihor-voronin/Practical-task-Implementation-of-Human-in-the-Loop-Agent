@@ -91,3 +91,13 @@ def test_garbage_from_the_service_is_a_channel_error():
     client = httpx.Client(base_url="http://admin", transport=transport)
     with pytest.raises(ChannelError):
         RestAdminChannel("http://admin", ADMIN_KEY, client=client).fetch(1)
+
+
+def test_error_text_is_readable(channel):
+    sent = channel.send(7, "Please review", {})
+    channel.decide(sent.id, "approved")
+
+    with pytest.raises(ChannelError, match="409: The request already has a final decision"):
+        channel.decide(sent.id, "refused")
+    with pytest.raises(ChannelError, match="422: .*greater than 0"):
+        channel.fetch(0)

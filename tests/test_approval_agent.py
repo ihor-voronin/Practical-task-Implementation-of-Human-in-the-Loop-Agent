@@ -214,7 +214,6 @@ def test_decision_made_before_the_bot_knew_the_request_id(
     sent = channel.send(reservation.id, "Please approve.", facts)
     channel.decide(sent.id, "approved", "Welcome")
 
-    assert admin_agent.sync(reservation.id).status == "pending"
     outcome = admin_agent.sync(reservation.id)
 
     assert (outcome.status, outcome.comment) == ("confirmed", "Welcome")

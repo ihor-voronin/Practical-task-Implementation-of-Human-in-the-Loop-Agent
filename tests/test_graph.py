@@ -416,6 +416,7 @@ def test_status_lookup_needs_the_matching_car_number(hitl_bot, assistant, admin_
     wrong_car = hitl_bot.ask(f"status of reservation {reservation_id}, car KA0001AA", "other")
     right_car = hitl_bot.ask(f"status of reservation {reservation_id}, car AA 1234 BB", "other")
 
+    no_comma = hitl_bot.ask(f"status of reservation {reservation_id} car AA1234BB", "other")
     wordy = hitl_bot.ask(
         f"My reservation number is {reservation_id} and my car is AA1234BB, status?", "other"
     )
@@ -425,7 +426,18 @@ def test_status_lookup_needs_the_matching_car_number(hitl_bot, assistant, admin_
     assert wrong_car.answer == STATUS_NOT_FOUND
     assert guessing.answer == STATUS_NOT_FOUND
     assert f"Reservation no. {reservation_id}" in wordy.answer
+    assert f"Reservation no. {reservation_id}" in no_comma.answer
     assert f"Reservation no. {reservation_id}" in right_car.answer
+
+
+def test_owner_can_ask_by_number_without_the_plate(hitl_bot, assistant, admin_model):
+    reservation_id = _book(hitl_bot, assistant, admin_model)
+
+    mine = hitl_bot.ask(f"status of my reservation number {reservation_id}", "t")
+    wrong = hitl_bot.ask(f"status of my reservation number {reservation_id + 5}", "t")
+
+    assert "still waiting" in mine.answer
+    assert wrong.answer == STATUS_NOT_FOUND
 
 
 def test_reservation_is_kept_when_the_administrator_is_unreachable(

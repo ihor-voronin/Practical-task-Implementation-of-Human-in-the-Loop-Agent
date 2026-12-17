@@ -87,7 +87,7 @@ _RESERVATION_NUMBER = re.compile(
     r"(?:\bno\.?|[#№]|\b(?:reservation|booking|number)(?:\s+(?:number|no\.?|id))?(?:\s+is)?)"
     r"\s*[:#№]?\s*(\d{1,9})\b"
     # not a time, a date or a count
-    r"(?!\s*(?::\d|[./-]\d|(?:spaces?|cars?|days?|hours?|"
+    r"(?!\s*(?::\d|[./-]\d|(?:spaces?|days?|hours?|"
     r"jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b))",
     re.I,
 )
@@ -373,12 +373,15 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         message = _last_user_message(state)
         ids = list(state.get("submitted", []))
         looked_up = find_reservation_in_message(message, deps.repository)
-        has_number = _RESERVATION_NUMBER.search(message) is not None
+        number = _RESERVATION_NUMBER.search(message)
         if looked_up is not None:
             ids = [looked_up.id]
-        elif has_number or not ids:
+        elif number and int(number.group(1)) in ids:
+            # one of this chat's own reservations, no plate needed
+            ids = [int(number.group(1))]
+        elif number or not ids:
             return {
-                "answer": (STATUS_NOT_FOUND if has_number else STATUS_HELP) + _resume_note(state),
+                "answer": (STATUS_NOT_FOUND if number else STATUS_HELP) + _resume_note(state),
                 # the hint shows a sample plate
                 "allow": [EXAMPLE_CAR_NUMBER, *_draft(state).own_values()],
             }

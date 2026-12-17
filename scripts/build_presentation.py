@@ -385,9 +385,9 @@ def stage_two(deck: Deck, report: dict) -> None:
             ["Step", "Who", "What happens"],
             ["1", "User", "confirms the summary in the chat"],
             ["2", "Chatbot", "stores the reservation as pending, the space is held"],
-            ["3", "Admin agent", "writes the request and posts it to the admin service"],
+            ["3", "Administrator agent", "writes the request and posts it to the admin service"],
             ["4", "Administrator", "approves, refuses or answers in free text"],
-            ["5", "Admin agent", "reads the answer; an unclear one goes back with a note"],
+            ["5", "Administrator agent", "reads the answer; an unclear one goes back with a note"],
             ["6", "Chatbot", "reservation becomes confirmed or rejected, the user is told"],
         ],
         MARGIN,
@@ -449,7 +449,7 @@ def stage_two(deck: Deck, report: dict) -> None:
             slide,
             [
                 "20 hand-written replies labelled approved, refused or unclear.",
-                "The prompt was adjusted on these same replies (first run 19/20): the score is in-sample.",
+                "The prompt was adjusted on these same replies, so the score is in-sample.",
             ],
             MARGIN,
             Inches(4.6),
@@ -476,7 +476,7 @@ def build() -> Path:
 
     deck = Deck()
 
-    # 1. title
+    # title
     slide = deck.prs.slides.add_slide(deck.blank)
     deck.count += 1
     background = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, WIDTH, HEIGHT)
@@ -551,10 +551,10 @@ def build() -> Path:
         first_col=Inches(4.2),
     )
 
-    # 3. architecture
+    # architecture
     architecture_slide(deck)
 
-    # 4. data
+    # data
     slide = deck.slide("Data: what goes where")
     deck.table(
         slide,
@@ -600,7 +600,7 @@ def build() -> Path:
         16,
     )
 
-    # 5. information
+    # information
     screenshot_slide(
         deck,
         "Providing information",
@@ -613,7 +613,7 @@ def build() -> Path:
         ],
     )
 
-    # 6. reservation
+    # reservation
     screenshot_slide(
         deck,
         "Collecting a reservation",
@@ -627,7 +627,7 @@ def build() -> Path:
         ],
     )
 
-    # 7. guardrails design
+    # guardrails design
     slide = deck.slide("Data protection: three independent layers")
     layer_w, layer_h, layer_y = Inches(3.9), Inches(2.6), Inches(1.6)
     for index, (name, body) in enumerate(
@@ -672,7 +672,7 @@ def build() -> Path:
         16,
     )
 
-    # 8. guardrails screenshot
+    # guardrails screenshot
     screenshot_slide(
         deck,
         "Guardrails in action",
@@ -684,7 +684,7 @@ def build() -> Path:
         ],
     )
 
-    # 9. retrieval evaluation
+    # retrieval evaluation
     slide = deck.slide("Evaluation: retrieval accuracy", f"38 labelled questions · MRR {mrr}")
     deck.table(slide, retrieval, MARGIN, Inches(1.8), Inches(5.6), Inches(0.5), 16)
     deck.text(
@@ -713,7 +713,7 @@ def build() -> Path:
         16,
     )
 
-    # 10. protection + answers
+    # protection + answers
     slide = deck.slide("Evaluation: data protection and answers")
     deck.table(
         slide, protection, MARGIN, Inches(1.5), Inches(7.6), Inches(0.62), 13, first_col=Inches(1.7)
@@ -743,7 +743,7 @@ def build() -> Path:
         15,
     )
 
-    # 11. performance
+    # performance
     slide = deck.slide("Evaluation: performance")
     deck.table(
         slide,
@@ -778,7 +778,7 @@ def build() -> Path:
         GREY,
     )
 
-    # 12. tests and CI
+    # tests and CI
     screenshot_slide(
         deck,
         "Tests and CI",

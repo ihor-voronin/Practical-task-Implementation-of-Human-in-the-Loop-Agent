@@ -14,6 +14,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from parking_bot.approval.application.ports import AdminChannel, ChannelError, RequestGoneError
+from parking_bot.approval.domain import ApprovalRequest
+from parking_bot.approval.domain.request import MAX_COMMENT
 from parking_bot.db import ParkingRepository, Reservation
 
 logger = logging.getLogger(__name__)
@@ -82,9 +84,6 @@ class ApprovalOutcome:
     changed: bool = False
 
 
-MAX_COMMENT = 500
-
-
 class AdminAgent:
     def __init__(
         self,
@@ -146,13 +145,16 @@ class AdminAgent:
                     break
         return AdminVerdict(decision="unclear")
 
-    def submit(self, reservation: Reservation, *, plain: bool = False) -> int:
-        """Send the reservation to the administrator. Raises ChannelError."""
+    def _send(self, reservation: Reservation, *, plain: bool) -> ApprovalRequest:
         message, facts = self.compose_request(reservation, plain=plain)
         request = self._channel.send(reservation.id, message, facts)
         self._repository.set_approval_request(reservation.id, request.id)
         logger.info("Reservation %s sent as request %s", reservation.id, request.id)
-        return request.id
+        return request
+
+    def submit(self, reservation: Reservation) -> int:
+        """Send the reservation to the administrator. Raises ChannelError."""
+        return self._send(reservation, plain=False).id
 
     def _apply(self, reservation: Reservation, *, approved: bool, comment: str) -> ApprovalOutcome:
         changed = self._repository.decide(
@@ -176,19 +178,18 @@ class AdminAgent:
                 reservation.id, reservation.status, reservation.admin_comment or ""
             )
         if reservation.approval_request_id is None:
-            # sending failed earlier; no model call on retries, they can be frequent
-            self.submit(reservation, plain=True)
-            return ApprovalOutcome(reservation.id, "pending")
-
-        try:
-            request = self._channel.fetch(reservation.approval_request_id)
-            if request.reservation_id != reservation.id:
-                # admin.db was recreated, this number now belongs to someone else
-                raise RequestGoneError(f"request {request.id} is for another reservation")
-        except RequestGoneError:
-            logger.warning("Request for reservation %s is gone, sending again", reservation.id)
-            self.submit(reservation, plain=True)
-            return ApprovalOutcome(reservation.id, "pending")
+            # sending failed earlier; no model call on retries, they can be frequent.
+            # The service may already hold the request, even with a decision.
+            request = self._send(reservation, plain=True)
+        else:
+            try:
+                request = self._channel.fetch(reservation.approval_request_id)
+                if request.reservation_id != reservation.id:
+                    # admin.db was recreated, this number now belongs to someone else
+                    raise RequestGoneError(f"request {request.id} is for another reservation")
+            except RequestGoneError:
+                logger.warning("Request for reservation %s is gone, sending again", reservation.id)
+                request = self._send(reservation, plain=True)
         if request.final:
             return self._apply(
                 reservation, approved=request.status == "approved", comment=request.comment or ""

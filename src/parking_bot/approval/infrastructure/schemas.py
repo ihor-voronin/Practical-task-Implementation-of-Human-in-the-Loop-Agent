@@ -9,9 +9,9 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from parking_bot.approval.domain import ApprovalRequest, DecidedBy, Decision, RequestStatus
+from parking_bot.approval.domain.request import MAX_COMMENT
 
 MAX_MESSAGE = 2000
-MAX_COMMENT = 500
 
 
 class NewRequestIn(BaseModel):

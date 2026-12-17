@@ -182,11 +182,14 @@ class PiiRedactor:
             # NER sometimes tags space codes like "L1-E03" as PERSON
             if result.entity_type == "PERSON" and any(char.isdigit() for char in value):
                 continue
-            # the English model takes any capitalised Cyrillic word for a name
+            # the English model takes any capitalised Cyrillic word for a name,
+            # so only "Name Surname" pairs are trusted there
             if result.entity_type == "PERSON" and not any(
                 "a" <= char.lower() <= "z" for char in value
             ):
-                continue
+                words = value.split()
+                if len(words) < 2 or not all(word[0].isupper() for word in words):
+                    continue
             if not self._is_allowed(value, allowed):
                 findings.append(result)
         return findings

@@ -114,3 +114,7 @@ def test_cyrillic_words_are_not_taken_for_names(redactor):
     result = redactor.redact("Reason: Немає місць. Вітаємо!")
 
     assert result.text == "Reason: Немає місць. Вітаємо!"
+
+
+def test_cyrillic_full_name_is_still_masked(redactor):
+    assert "Іваненко" not in redactor.redact("Ask for Петро Іваненко at the gate.").text

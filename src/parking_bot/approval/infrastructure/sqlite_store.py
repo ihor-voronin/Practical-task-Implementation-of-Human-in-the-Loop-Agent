@@ -50,9 +50,10 @@ def _to_request(row: sqlite3.Row) -> ApprovalRequest:
 
 
 def _same_booking(old: dict[str, str], new: dict[str, str]) -> bool:
-    return all(
-        old.get(key) == new.get(key) for key in ("customer", "car_number", "period", "booked_at")
-    )
+    if any(old.get(key) != new.get(key) for key in ("customer", "car_number", "period")):
+        return False
+    # requests stored by an older version have no booked_at
+    return old.get("booked_at") in (None, new.get("booked_at"))
 
 
 class SqliteRequestRepository:
