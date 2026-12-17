@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     chunk_overlap: int = 60
     top_k: int = 4
 
+    # "off" keeps reservations pending without asking anyone
+    admin_channel: Literal["rest", "off"] = "rest"
+    admin_api_url: str = "http://localhost:8000"
+    admin_api_key: str = ""
+    admin_db_path: Path = Path("var/admin.db")
+
     timezone: str = "Europe/Kyiv"
     max_reservation_days: int = 30
 

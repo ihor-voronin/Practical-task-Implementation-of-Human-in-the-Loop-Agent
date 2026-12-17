@@ -21,6 +21,10 @@ class ChatState(TypedDict, total=False):
     # details of reservations submitted in this chat, never masked for this user
     own_values: list[str]
 
+    # reservations submitted in this chat, and those still waiting for the administrator
+    submitted: list[int]
+    awaiting: list[int]
+
     # per-turn fields, input_guard resets them
     intent: str
     blocked: bool

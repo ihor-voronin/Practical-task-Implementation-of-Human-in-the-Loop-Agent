@@ -1,11 +1,23 @@
 from datetime import datetime
 
+import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
+from conftest import verdict
+from parking_bot.approval import AdminAgent
+from parking_bot.approval.infrastructure import RestAdminChannel
 from parking_bot.chatbot import ChatBot
 from parking_bot.graph import build_graph
-from parking_bot.graph.nodes import GREETING, OFF_TOPIC, make_nodes
+from parking_bot.graph.nodes import (
+    ADMIN_UNREACHABLE,
+    GREETING,
+    NO_ADMINISTRATOR,
+    OFF_TOPIC,
+    STATUS_HELP,
+    STATUS_NOT_FOUND,
+    make_nodes,
+)
 from parking_bot.guardrails import REFUSAL_MESSAGE
 from parking_bot.reservation import ReservationExtraction
 
@@ -298,3 +310,149 @@ def test_cancelling_a_submitted_reservation_does_not_start_a_new_one(deps):
 
     assert "customer support" in update["answer"]
     assert update["stage"] == "idle"
+
+
+@pytest.fixture
+def hitl_bot(deps, admin_agent) -> ChatBot:
+    deps.admin_agent = admin_agent
+    return ChatBot(build_graph(deps))
+
+
+def _book(bot, assistant, admin_model, thread="t") -> int:
+    """Go through a reservation and return its id."""
+    assistant.extractions = [FULL]
+    admin_model.responses.append(AIMessage("Please approve the reservation of Olena Koval."))
+    bot.ask("I want to reserve a space", thread)
+    return bot.ask("yes", thread).reservation_id
+
+
+def test_hitl_graph_has_the_approval_nodes(hitl_bot):
+    assert {"escalate", "status", "approval_updates"} <= set(hitl_bot.graph.get_graph().nodes)
+
+
+def test_confirmed_details_are_sent_to_the_administrator(
+    hitl_bot, assistant, admin_model, channel, repo
+):
+    assistant.extractions = [FULL]
+    admin_model.responses = [AIMessage("Please approve the reservation of Olena Koval.")]
+    hitl_bot.ask("I want to reserve a space", "t")
+
+    turn = hitl_bot.ask("yes", "t")
+
+    assert "sent to the administrator" in turn.answer
+    requests = channel.list_requests("pending")
+    assert [r.reservation_id for r in requests] == [turn.reservation_id]
+    assert requests[0].details["car_number"] == "AA1234BB"
+    assert repo.get_reservation(turn.reservation_id).approval_request_id == requests[0].id
+
+
+def test_nothing_is_sent_before_the_user_confirms(hitl_bot, assistant, channel):
+    assistant.extractions = [FULL]
+
+    hitl_bot.ask("I want to reserve a space", "t")
+
+    assert channel.list_requests() == []
+
+
+def test_status_question_reports_waiting_then_the_decision(
+    hitl_bot, assistant, admin_model, channel
+):
+    reservation_id = _book(hitl_bot, assistant, admin_model)
+
+    waiting = hitl_bot.ask("what is the status of my reservation", "t")
+    channel.decide(channel.list_requests()[0].id, "approved", "See you")
+    decided = hitl_bot.ask("what is the status of my reservation", "t")
+
+    assert waiting.intent == "status"
+    assert "still waiting" in waiting.answer
+    assert f"Reservation no. {reservation_id}" in decided.answer
+    assert "is confirmed" in decided.answer and "See you" in decided.answer
+    # the user's own details are not masked
+    assert "AA1234BB" in decided.answer
+
+
+def test_refusal_with_free_text_reaches_the_user_without_staff_details(
+    hitl_bot, assistant, admin_model, channel
+):
+    _book(hitl_bot, assistant, admin_model)
+    channel.reply(channel.list_requests()[0].id, "no - level closed, ask Viktor Melnyk")
+    admin_model.responses.append(
+        verdict("refused", "The level is closed, contact Viktor Melnyk on +380 67 555 01 23.")
+    )
+
+    turn = hitl_bot.ask("what is the status of my reservation", "t")
+
+    assert "declined by the administrator" in turn.answer
+    assert "level is closed" in turn.answer
+    assert "Melnyk" not in turn.answer and "555 01 23" not in turn.answer
+
+
+def test_decision_is_announced_on_the_next_turn_without_asking(
+    hitl_bot, assistant, admin_model, channel
+):
+    _book(hitl_bot, assistant, admin_model)
+    channel.decide(channel.list_requests()[0].id, "approved")
+
+    first = hitl_bot.ask("hello there", "t")
+    second = hitl_bot.ask("hello there", "t")
+
+    assert "Update:" in first.answer and "is confirmed" in first.answer
+    assert second.answer == GREETING
+
+
+def test_other_chats_hear_nothing_about_the_reservation(hitl_bot, assistant, admin_model, channel):
+    _book(hitl_bot, assistant, admin_model, thread="owner")
+    channel.decide(channel.list_requests()[0].id, "approved")
+
+    assert hitl_bot.ask("hello there", "stranger").answer == GREETING
+
+
+def test_status_lookup_needs_the_matching_car_number(hitl_bot, assistant, admin_model):
+    reservation_id = _book(hitl_bot, assistant, admin_model, thread="owner")
+
+    no_details = hitl_bot.ask("what is the status of my reservation", "other")
+    wrong_car = hitl_bot.ask(f"status of reservation {reservation_id}, car KA0001AA", "other")
+    right_car = hitl_bot.ask(f"status of reservation {reservation_id}, car AA 1234 BB", "other")
+
+    guessing = hitl_bot.ask(f"status of reservation {reservation_id}, KA0001AA AA1234BB", "other")
+
+    assert no_details.answer == STATUS_HELP
+    assert wrong_car.answer == STATUS_NOT_FOUND
+    assert guessing.answer == STATUS_NOT_FOUND
+    assert f"Reservation no. {reservation_id}" in right_car.answer
+
+
+def test_reservation_is_kept_when_the_administrator_is_unreachable(
+    deps, assistant, admin_model, repo, channel
+):
+    def refuse(request):
+        raise httpx.ConnectError("connection refused")
+
+    down = RestAdminChannel(
+        "http://admin.invalid",
+        "test-key",
+        client=httpx.Client(base_url="http://admin.invalid", transport=httpx.MockTransport(refuse)),
+    )
+    deps.admin_agent = AdminAgent(admin_model, down, repo, deps.clock)
+    bot = ChatBot(build_graph(deps))
+
+    reservation_id = _book(bot, assistant, admin_model)
+    status = bot.ask("what is the status of my reservation", "t")
+
+    assert repo.get_reservation(reservation_id).status == "pending"
+    assert repo.get_reservation(reservation_id).approval_request_id is None
+    assert "still waiting" in status.answer and ADMIN_UNREACHABLE in status.answer
+    # once the service is back the agent sends the request
+    admin_model.responses.append(AIMessage("Please approve."))
+    AdminAgent(admin_model, channel, repo, deps.clock).sync_all()
+    assert len(channel.list_requests("pending")) == 1
+
+
+def test_without_an_administrator_agent_the_reservation_just_stays_pending(bot, assistant):
+    assistant.extractions = [FULL]
+    bot.ask("I want to reserve a space", "t")
+
+    turn = bot.ask("yes", "t")
+
+    assert NO_ADMINISTRATOR in turn.answer
+    assert "sent it to the administrator" not in turn.answer

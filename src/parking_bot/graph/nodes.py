@@ -15,8 +15,14 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage
 
+from parking_bot.approval import AdminAgent, ApprovalOutcome, ChannelError
 from parking_bot.assistant import Assistant
-from parking_bot.db import DuplicateReservationError, NoSpaceAvailableError, ParkingRepository
+from parking_bot.db import (
+    DuplicateReservationError,
+    NoSpaceAvailableError,
+    ParkingRepository,
+    Reservation,
+)
 from parking_bot.graph.state import ChatState
 from parking_bot.guardrails import REFUSAL_MESSAGE, PiiRedactor, check_input
 from parking_bot.rag import KnowledgeBase
@@ -30,7 +36,12 @@ from parking_bot.reservation import (
     next_question,
     summarise,
 )
-from parking_bot.reservation.validation import EXAMPLE_CAR_NUMBER, FieldError, validate_period
+from parking_bot.reservation.validation import (
+    EXAMPLE_CAR_NUMBER,
+    FieldError,
+    normalise_car_number,
+    validate_period,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +67,26 @@ EXISTING_RESERVATION_REPLY = (
     "support. I can tell you about the cancellation policy or make a new reservation."
 )
 
+ESCALATED = "It has been sent to the administrator, you can ask me for the status later."
+ESCALATION_DELAYED = (
+    "The administrator is not reachable at the moment. "
+    "Ask me for the status later and I will send it again."
+)
+NO_ADMINISTRATOR = "The administrator will review it shortly."
+STATUS_HELP = (
+    "I need the reservation number and the car number, "
+    f"e.g. reservation 12, car {EXAMPLE_CAR_NUMBER}."
+)
+STATUS_NOT_FOUND = "I could not find a reservation with that number and car number."
+ADMIN_UNREACHABLE = "(could not check with the administrator, this may be outdated)"
+
+_RESERVATION_NUMBER = re.compile(
+    r"(?:\bno\.?|\bnumber|#|\breservation|\bbooking)\s*(\d{1,9})\b", re.I
+)
+_PLATE_CANDIDATE = re.compile(
+    r"\b[A-ZА-ЯІЇЄҐ]{2}[ -]?\d{4}[ -]?[A-ZА-ЯІЇЄҐ]{2}\b|\b[A-ZА-ЯІЇЄҐ0-9]{4,10}\b"
+)
+
 _FIELD_LABELS = {
     "first_name": "first name",
     "last_name": "last name",
@@ -74,6 +105,8 @@ class Dependencies:
     clock: Callable[[], datetime]
     top_k: int = 4
     max_reservation_days: int = 30
+    # the second agent; without it reservations simply stay pending
+    admin_agent: AdminAgent | None = None
 
 
 def _last_user_message(state: ChatState) -> str:
@@ -86,6 +119,50 @@ def _history(state: ChatState) -> list[AnyMessage]:
 
 def _draft(state: ChatState) -> ReservationDraft:
     return ReservationDraft.model_validate(state.get("draft") or {})
+
+
+def describe_status(reservation: Reservation) -> str:
+    head = (
+        f"Reservation no. {reservation.id} (car {reservation.car_number}, "
+        f"{format_period(reservation.start_at, reservation.end_at)})"
+    )
+    comment = reservation.admin_comment
+    if reservation.status == "confirmed":
+        note = f" Note from the administrator: {comment}" if comment else ""
+        return f"{head} is confirmed. Your space is {reservation.space_label}.{note}"
+    if reservation.status == "rejected":
+        reason = f" Reason: {comment}" if comment else ""
+        return f"{head} was declined by the administrator.{reason}"
+    if reservation.status == "cancelled":
+        return f"{head} is cancelled."
+    return f"{head} is still waiting for the administrator's decision."
+
+
+def _own_values(reservation: Reservation) -> list[str]:
+    return [reservation.first_name, reservation.last_name, reservation.car_number]
+
+
+def find_reservation_in_message(message: str, repository: ParkingRepository) -> Reservation | None:
+    """Look a reservation up by number, but only if the car number matches too.
+
+    The number alone is easy to guess, so it is not enough to see someone's booking.
+    """
+    number = _RESERVATION_NUMBER.search(message)
+    if not number:
+        return None
+    reservation = repository.get_reservation(int(number.group(1)))
+    if reservation is None:
+        return None
+    plates = set()
+    for candidate in _PLATE_CANDIDATE.findall(message.upper()):
+        try:
+            plates.add(normalise_car_number(candidate))
+        except FieldError:
+            continue
+    # one plate only, a list of guesses does not count
+    if plates == {reservation.car_number}:
+        return reservation
+    return None
 
 
 def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, Any]]]:
@@ -114,21 +191,25 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
             _last_user_message(state), _history(state), reservation_active=active
         )
         # mid-reservation: only a real question leaves the reservation branch
-        if active and intent != "info":
+        if active and intent not in ("info", "status"):
             intent = "reservation"
         return {"intent": intent}
+
+    def _resume_note(state: ChatState) -> str:
+        draft = _draft(state)
+        if state.get("stage", "idle") == "collecting" and (pending := next_question(draft)):
+            return f"\n\nBack to your reservation: {pending}"
+        if state.get("stage") == "confirming":
+            return "\n\nYour reservation is still waiting for your confirmation (yes / no)."
+        return ""
 
     def info(state: ChatState) -> dict[str, Any]:
         question = _last_user_message(state)
         chunks = deps.knowledge_base.search(question, k=deps.top_k)
         answer = deps.assistant.answer(question, chunks, _history(state), now=deps.clock())
         draft = _draft(state)
-        if state.get("stage", "idle") == "collecting" and (pending := next_question(draft)):
-            answer += f"\n\nBack to your reservation: {pending}"
-        elif state.get("stage") == "confirming":
-            answer += "\n\nYour reservation is still waiting for your confirmation (yes / no)."
         return {
-            "answer": answer,
+            "answer": answer + _resume_note(state),
             "retrieved": [chunk.chunk_id for chunk in chunks],
             "allow": [*draft.own_values(), *state.get("own_values", [])],
         }
@@ -207,12 +288,13 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
             return reply(
                 f"Thank you, {created.first_name}! Your reservation request no. {created.id} "
                 f"for car {created.car_number}, {format_period(created.start_at, created.end_at)}"
-                f", has been registered with the status 'pending'. The administrator will "
-                "review it shortly.",
+                f", has been registered with the status 'pending'."
+                + ("" if deps.admin_agent else f" {NO_ADMINISTRATOR}"),
                 "idle",
                 ReservationDraft(),
                 reservation_id=created.id,
                 own_values=[*state.get("own_values", []), *draft.own_values()],
+                submitted=[*state.get("submitted", []), created.id],
             )
 
         missing = draft.missing()
@@ -249,6 +331,89 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         parts.append(next_question(updated))
         return reply(" ".join(parts), "collecting", updated)
 
+    def escalate(state: ChatState) -> dict[str, Any]:
+        reservation_id = state["reservation_id"]
+        reservation = deps.repository.get_reservation(reservation_id)
+        try:
+            deps.admin_agent.submit(reservation)
+            note = ESCALATED
+        except ChannelError as error:
+            # the reservation is stored, sync retries the hand-over later
+            logger.warning("Reservation %s not escalated: %s", reservation_id, error)
+            note = ESCALATION_DELAYED
+        return {
+            "answer": f"{state['answer']} {note}",
+            "awaiting": [*state.get("awaiting", []), reservation_id],
+        }
+
+    def _sync(reservation_id: int) -> tuple[ApprovalOutcome | None, bool]:
+        """Ask the administrator agent for news. Second value: was it reachable."""
+        if deps.admin_agent is None:
+            return None, True
+        try:
+            return deps.admin_agent.sync(reservation_id), True
+        except ChannelError as error:
+            logger.warning("Reservation %s not synced: %s", reservation_id, error)
+            return None, False
+
+    def status(state: ChatState) -> dict[str, Any]:
+        """Status of the user's reservations."""
+        message = _last_user_message(state)
+        ids = list(state.get("submitted", []))
+        looked_up = find_reservation_in_message(message, deps.repository)
+        if looked_up is not None:
+            ids = [looked_up.id]
+        elif not ids:
+            has_number = _RESERVATION_NUMBER.search(message) is not None
+            return {
+                "answer": (STATUS_NOT_FOUND if has_number else STATUS_HELP) + _resume_note(state),
+                # the hint shows a sample plate
+                "allow": [EXAMPLE_CAR_NUMBER, *_draft(state).own_values()],
+            }
+
+        lines = []
+        allow = list(state.get("own_values", []))
+        reachable = True
+        for reservation_id in ids:
+            _, ok = _sync(reservation_id)
+            reachable = reachable and ok
+            reservation = deps.repository.get_reservation(reservation_id)
+            lines.append(describe_status(reservation))
+            allow += _own_values(reservation)
+        if not reachable:
+            lines.append(ADMIN_UNREACHABLE)
+        # the ones not shown here are left for approval_updates
+        still_waiting = [
+            rid
+            for rid in state.get("awaiting", [])
+            if rid not in ids or deps.repository.get_reservation(rid).status == "pending"
+        ]
+        return {
+            "answer": "\n".join(lines) + _resume_note(state),
+            "allow": allow,
+            "awaiting": still_waiting,
+        }
+
+    def approval_updates(state: ChatState) -> dict[str, Any]:
+        """Tell the user about decisions that arrived since the last turn."""
+        waiting = list(state.get("awaiting", []))
+        if deps.admin_agent is None or not waiting:
+            return {}
+        news, still_waiting = [], []
+        for reservation_id in waiting:
+            outcome, _ = _sync(reservation_id)
+            if outcome is None or outcome.status in ("pending", "not_sent"):
+                still_waiting.append(reservation_id)
+                continue
+            news.append(describe_status(deps.repository.get_reservation(reservation_id)))
+        if not news:
+            return {}
+        return {
+            "answer": state.get("answer", "") + "\n\nUpdate: " + "\n".join(news),
+            "awaiting": still_waiting,
+            "allow": [*state.get("allow", []), *state.get("own_values", [])],
+        }
+
     def smalltalk(state: ChatState) -> dict[str, Any]:
         return {"answer": GREETING}
 
@@ -269,6 +434,9 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         "router": router,
         "info": info,
         "reservation": reservation,
+        "escalate": escalate,
+        "status": status,
+        "approval_updates": approval_updates,
         "smalltalk": smalltalk,
         "off_topic": off_topic,
         "output_guard": output_guard,

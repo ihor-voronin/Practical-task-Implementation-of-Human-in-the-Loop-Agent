@@ -2,7 +2,14 @@ from datetime import datetime
 
 import pytest
 
-from parking_bot.chatbot import ChatBot, build_chatbot, build_dependencies, make_clock
+from parking_bot.approval import AdminAgent
+from parking_bot.chatbot import (
+    ChatBot,
+    build_admin_agent,
+    build_chatbot,
+    build_dependencies,
+    make_clock,
+)
 from parking_bot.config import Settings
 from parking_bot.graph import build_graph
 from parking_bot.graph.nodes import TECHNICAL_ERROR
@@ -16,6 +23,7 @@ def offline_settings(tmp_path) -> Settings:
         sqlite_path=tmp_path / "parking.db",
         vector_backend="memory",
         embedding_provider="fake",
+        admin_channel="off",
     )
 
 
@@ -77,3 +85,24 @@ def test_a_failing_model_gives_an_apology_instead_of_a_traceback(deps, assistant
     # the conversation is still usable afterwards
     del assistant.classify
     assert not bot.ask("What are the prices?").error
+
+
+def test_no_administrator_agent_when_the_channel_is_off(offline_settings):
+    assert build_dependencies(offline_settings).admin_agent is None
+
+
+def test_administrator_agent_is_built_for_the_rest_channel(offline_settings, repo, admin_model):
+    settings = offline_settings.model_copy(
+        update={"admin_channel": "rest", "admin_api_key": "secret"}
+    )
+
+    agent = build_admin_agent(settings, admin_model, repo, datetime.now)
+
+    assert isinstance(agent, AdminAgent)
+
+
+def test_rest_channel_without_a_key_is_reported(offline_settings, repo, admin_model):
+    settings = offline_settings.model_copy(update={"admin_channel": "rest", "admin_api_key": ""})
+
+    with pytest.raises(RuntimeError, match="PARKING_ADMIN_API_KEY"):
+        build_admin_agent(settings, admin_model, repo, datetime.now)

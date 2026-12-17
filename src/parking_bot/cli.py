@@ -79,6 +79,78 @@ def _cmd_evaluate(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_admin_api(settings: Settings, args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from parking_bot.approval.infrastructure import SqliteRequestRepository, connect, create_app
+
+    repository = SqliteRequestRepository(connect(settings.admin_db_path))
+    app = create_app(repository, settings.admin_api_key)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
+def _admin_channel(settings: Settings):
+    from parking_bot.approval.infrastructure import RestAdminChannel
+
+    if not settings.admin_api_key:
+        raise RuntimeError("PARKING_ADMIN_API_KEY is not set. Add it to the .env file.")
+    return RestAdminChannel(settings.admin_api_url, settings.admin_api_key)
+
+
+def _print_request(request) -> None:
+    print(f"#{request.id}  reservation {request.reservation_id}  [{request.status}]")
+    print(f"    {request.message}")
+    if request.agent_note:
+        print(f"    agent: {request.agent_note}")
+    if request.admin_reply:
+        print(f"    reply: {request.admin_reply}")
+    if request.comment:
+        print(f"    comment: {request.comment}")
+
+
+def _cmd_admin(settings: Settings, args: argparse.Namespace) -> int:
+    from parking_bot.approval import ChannelError
+
+    channel = _admin_channel(settings)
+    try:
+        if args.action == "list":
+            requests = channel.list_requests(None if args.all else "pending")
+            if not requests:
+                print("No requests." if args.all else "No pending requests.")
+            for request in requests:
+                _print_request(request)
+        elif args.action == "reply":
+            _print_request(channel.reply(args.request_id, args.message))
+        else:
+            decision = "approved" if args.action == "approve" else "refused"
+            _print_request(channel.decide(args.request_id, decision, args.comment))
+    except ChannelError as error:
+        raise RuntimeError(str(error)) from error
+    return 0
+
+
+def _cmd_sync_approvals(settings: Settings, args: argparse.Namespace) -> int:
+    from parking_bot.assistant import build_chat_model
+    from parking_bot.chatbot import build_admin_agent, make_clock
+    from parking_bot.db import ParkingRepository, connect, init_db
+
+    connection = connect(settings.sqlite_path)
+    init_db(connection)
+    agent = build_admin_agent(
+        settings, build_chat_model(settings), ParkingRepository(connection), make_clock(settings)
+    )
+    if agent is None:
+        raise RuntimeError("PARKING_ADMIN_CHANNEL is off, there is nothing to sync.")
+    outcomes = agent.sync_all()
+    if not outcomes:
+        print("No pending reservations.")
+    for outcome in outcomes:
+        comment = f" ({outcome.comment})" if outcome.comment else ""
+        print(f"reservation {outcome.reservation_id}: {outcome.status}{comment}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="parking-bot", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +165,26 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--skip-llm", action="store_true", help="retrieval and guardrails only")
     evaluate.add_argument("-o", "--output", default="docs/evaluation-report.md")
 
+    api = commands.add_parser("admin-api", help="run the REST service for the administrator")
+    api.add_argument("--host", default="127.0.0.1")
+    api.add_argument("--port", type=int, default=8000)
+
+    admin = commands.add_parser("admin", help="administrator: review reservation requests")
+    actions = admin.add_subparsers(dest="action", required=True)
+    listing = actions.add_parser("list", help="show pending requests")
+    listing.add_argument("--all", action="store_true", help="include decided requests")
+    for name, text in (("approve", "approve a request"), ("refuse", "refuse a request")):
+        action = actions.add_parser(name, help=text)
+        action.add_argument("request_id", type=int)
+        action.add_argument("-c", "--comment", default="", help="shown to the customer")
+    reply = actions.add_parser("reply", help="answer in free text, the agent reads it")
+    reply.add_argument("request_id", type=int)
+    reply.add_argument("message")
+
+    commands.add_parser(
+        "sync-approvals", help="apply the administrator's answers to pending reservations"
+    )
+
     return parser
 
 
@@ -101,6 +193,9 @@ COMMANDS = {
     "ingest": _cmd_ingest,
     "chat": _cmd_chat,
     "evaluate": _cmd_evaluate,
+    "admin-api": _cmd_admin_api,
+    "admin": _cmd_admin,
+    "sync-approvals": _cmd_sync_approvals,
 }
 
 

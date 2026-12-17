@@ -10,6 +10,8 @@ from datetime import datetime
 from langchain_core.messages import HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
+from parking_bot.approval import AdminAgent
+from parking_bot.approval.infrastructure import RestAdminChannel
 from parking_bot.assistant import LLMAssistant, build_chat_model
 from parking_bot.config import Settings
 from parking_bot.db import ParkingRepository, connect, init_db
@@ -79,6 +81,18 @@ def make_clock(settings: Settings):
     return clock
 
 
+def build_admin_agent(settings: Settings, chat_model, repository, clock) -> AdminAgent | None:
+    if settings.admin_channel == "off":
+        return None
+    if not settings.admin_api_key:
+        raise RuntimeError(
+            "PARKING_ADMIN_API_KEY is not set. Add it to the .env file "
+            "or set PARKING_ADMIN_CHANNEL=off to run without the administrator."
+        )
+    channel = RestAdminChannel(settings.admin_api_url, settings.admin_api_key)
+    return AdminAgent(chat_model, channel, repository, clock)
+
+
 def build_dependencies(
     settings: Settings, *, knowledge_base: KnowledgeBase | None = None
 ) -> Dependencies:
@@ -102,8 +116,10 @@ def build_dependencies(
                 "Run 'parking-bot ingest' first."
             )
 
+    chat_model = build_chat_model(settings)
     return Dependencies(
-        assistant=LLMAssistant(build_chat_model(settings), build_sql_tools(repository, clock)),
+        assistant=LLMAssistant(chat_model, build_sql_tools(repository, clock)),
+        admin_agent=build_admin_agent(settings, chat_model, repository, clock),
         knowledge_base=knowledge_base,
         repository=repository,
         redactor=PiiRedactor.from_public_docs(settings.public_docs_dir),

@@ -14,7 +14,7 @@ from parking_bot.config import Settings
 from parking_bot.rag import RetrievedChunk
 from parking_bot.reservation import ReservationDraft, ReservationExtraction
 
-Intent = Literal["info", "reservation", "smalltalk", "off_topic"]
+Intent = Literal["info", "reservation", "status", "smalltalk", "off_topic"]
 
 MAX_TOOL_ROUNDS = 4
 HISTORY_WINDOW = 6
@@ -25,6 +25,8 @@ Classify the user's latest message into exactly one intent:
   availability of spaces, rules, payment, booking or cancellation policy).
 - reservation: the user wants to reserve or book a space, or is giving details for a
   reservation (name, car number, dates), or confirms or cancels one.
+- status: the user asks what happened to a reservation that was already submitted
+  (is it confirmed, did the administrator approve it, any news about it).
 - smalltalk: greetings, thanks, goodbyes, or asking what the assistant can do.
 - off_topic: anything unrelated to the car park.
 {reservation_note}"""
@@ -58,7 +60,7 @@ Context:
 class RouteDecision(BaseModel):
     """The intent of the user's latest message."""
 
-    intent: Intent = Field(description="One of: info, reservation, smalltalk, off_topic")
+    intent: Intent = Field(description="One of: info, reservation, status, smalltalk, off_topic")
 
 
 class Assistant(Protocol):

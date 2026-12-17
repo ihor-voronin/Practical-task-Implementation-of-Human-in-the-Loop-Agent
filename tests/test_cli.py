@@ -11,6 +11,8 @@ def settings(tmp_path, monkeypatch):
         sqlite_path=tmp_path / "parking.db",
         vector_backend="memory",
         embedding_provider="fake",
+        admin_api_key="test-key",
+        admin_db_path=tmp_path / "admin.db",
     )
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     return settings
@@ -42,3 +44,75 @@ def test_missing_api_key_is_reported_not_raised(settings, capsys, monkeypatch):
 
     assert cli.main(["chat"]) == 1
     assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+@pytest.fixture
+def admin_service(settings, admin_client, monkeypatch):
+    """Point the administrator's commands at the in-process API."""
+    from parking_bot.approval.infrastructure import RestAdminChannel
+
+    channel = RestAdminChannel("http://testserver", "test-key", client=admin_client)
+    monkeypatch.setattr(cli, "_admin_channel", lambda settings: channel)
+    return channel
+
+
+def test_admin_list_is_empty_at_first(admin_service, capsys):
+    assert cli.main(["admin", "list"]) == 0
+
+    assert "No pending requests." in capsys.readouterr().out
+
+
+def test_admin_approves_a_request_from_the_command_line(admin_service, capsys):
+    request = admin_service.send(7, "Please review reservation 7", {})
+
+    assert cli.main(["admin", "list"]) == 0
+    assert "Please review reservation 7" in capsys.readouterr().out
+    assert cli.main(["admin", "approve", str(request.id), "-c", "Welcome"]) == 0
+
+    assert "[approved]" in capsys.readouterr().out
+    assert admin_service.fetch(request.id).comment == "Welcome"
+    assert cli.main(["admin", "list"]) == 0
+    assert "No pending requests." in capsys.readouterr().out
+
+
+def test_admin_refuses_and_replies(admin_service, capsys):
+    first = admin_service.send(7, "one", {})
+    second = admin_service.send(8, "two", {})
+
+    assert cli.main(["admin", "refuse", str(first.id)]) == 0
+    assert cli.main(["admin", "reply", str(second.id), "ok, let them park"]) == 0
+
+    assert admin_service.fetch(first.id).status == "refused"
+    assert admin_service.fetch(second.id).admin_reply == "ok, let them park"
+    assert cli.main(["admin", "list", "--all"]) == 0
+    assert "[refused]" in capsys.readouterr().out
+
+
+def test_admin_error_is_reported_not_raised(admin_service, capsys):
+    assert cli.main(["admin", "approve", "99"]) == 1
+
+    assert "404" in capsys.readouterr().err
+
+
+def test_admin_commands_need_the_key(settings, capsys, monkeypatch):
+    monkeypatch.setattr(
+        cli, "get_settings", lambda: settings.model_copy(update={"admin_api_key": ""})
+    )
+
+    assert cli.main(["admin", "list"]) == 1
+    assert "PARKING_ADMIN_API_KEY" in capsys.readouterr().err
+
+
+def test_admin_api_command_starts_the_service(settings, monkeypatch):
+    started = {}
+
+    def fake_run(app, host, port, log_level):
+        started.update(app=app, host=host, port=port)
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+
+    assert cli.main(["admin-api", "--port", "8123"]) == 0
+
+    assert (started["host"], started["port"]) == ("127.0.0.1", 8123)
+    assert started["app"].title.startswith("CityPark Central")
+    assert settings.admin_db_path.exists()

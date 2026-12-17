@@ -30,3 +30,14 @@ def test_derived_paths_and_timezone(tmp_path: Path):
     assert settings.public_docs_dir == tmp_path / "static"
     assert settings.private_docs_dir == tmp_path / "private"
     assert settings.tz.key == "Europe/Kyiv"
+
+
+def test_approval_defaults_and_overrides(monkeypatch):
+    defaults = Settings(_env_file=None)
+    assert (defaults.admin_channel, defaults.admin_api_url) == ("rest", "http://localhost:8000")
+    assert defaults.admin_api_key == ""
+
+    monkeypatch.setenv("PARKING_ADMIN_CHANNEL", "off")
+    monkeypatch.setenv("PARKING_ADMIN_API_KEY", "secret")
+    overridden = Settings(_env_file=None)
+    assert (overridden.admin_channel, overridden.admin_api_key) == ("off", "secret")
