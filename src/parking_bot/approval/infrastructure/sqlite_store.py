@@ -11,6 +11,7 @@ from pathlib import Path
 
 from parking_bot.approval.application.ports import RequestNotFoundError
 from parking_bot.approval.domain import ApprovalRequest
+from parking_bot.approval.domain.request import FINAL_STATUSES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS approval_requests (
@@ -65,10 +66,15 @@ class SqliteRequestRepository:
         """Returns (request, created)."""
         with self._lock:
             old = self._conn.execute(
-                "SELECT details FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
+                "SELECT status, details FROM approval_requests WHERE reservation_id = ?",
+                (reservation_id,),
             ).fetchone()
-            if old and not _same_booking(json.loads(old["details"]), details):
-                # left over from an earlier parking.db, the number was given out again
+            if old and (
+                old["status"] in FINAL_STATUSES
+                or not _same_booking(json.loads(old["details"]), details)
+            ):
+                # the bot only sends pending reservations, so this one is left over
+                # from an earlier parking.db where the number was already used
                 self._conn.execute(
                     "DELETE FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
                 )

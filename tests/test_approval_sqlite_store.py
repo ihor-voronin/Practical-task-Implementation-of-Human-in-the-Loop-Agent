@@ -26,6 +26,18 @@ def test_second_request_for_the_same_reservation_returns_the_first(admin_repo):
     assert len(admin_repo.list()) == 1
 
 
+def test_request_left_from_an_old_database_is_replaced(admin_repo):
+    booking = {"customer": "Olena Koval", "car_number": "AA1234BB", "period": "p"}
+    other, _ = admin_repo.add(7, "old", {**booking, "car_number": "KA7777KA"})
+    fresh, created = admin_repo.add(7, "new", booking)
+    assert created and fresh.id != other.id
+
+    # same booking again, but the old request already has a decision
+    admin_repo.update(fresh.id, lambda r: r.decide("approved", "", "administrator", datetime.now()))
+    again, created = admin_repo.add(7, "new", booking)
+    assert created and again.status == "pending"
+
+
 def test_get_unknown_request_raises(admin_repo):
     with pytest.raises(RequestNotFoundError):
         admin_repo.get(99)

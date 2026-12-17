@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sqlite3
 import sys
 import uuid
 
@@ -75,6 +76,8 @@ def _cmd_evaluate(settings: Settings, args: argparse.Namespace) -> int:
     print(f"Guardrails: {run.guardrails.blocked}/{run.guardrails.attacks} attacks blocked")
     if run.answers:
         print(f"Answers: {run.answers.correct}/{run.answers.questions} correct")
+    if run.approvals:
+        print(f"Admin replies: {run.approvals.correct}/{run.approvals.replies} read correctly")
     print(f"Report written to {output}")
     return 0
 
@@ -101,6 +104,12 @@ def _admin_channel(settings: Settings):
 def _print_request(request) -> None:
     print(f"#{request.id}  reservation {request.reservation_id}  [{request.status}]")
     print(f"    {request.message}")
+    if request.details:
+        d = request.details
+        print(
+            f"    {d.get('customer')}, car {d.get('car_number')}, {d.get('space')}, "
+            f"{d.get('period')}, free {d.get('free')}/{d.get('total')}"
+        )
     if request.agent_note:
         print(f"    agent: {request.agent_note}")
     if request.admin_reply:
@@ -135,13 +144,13 @@ def _cmd_sync_approvals(settings: Settings, args: argparse.Namespace) -> int:
     from parking_bot.chatbot import build_admin_agent, make_clock
     from parking_bot.db import ParkingRepository, connect, init_db
 
+    if settings.admin_channel == "off":
+        raise RuntimeError("PARKING_ADMIN_CHANNEL is off, there is nothing to sync.")
     connection = connect(settings.sqlite_path)
     init_db(connection)
     agent = build_admin_agent(
         settings, build_chat_model(settings), ParkingRepository(connection), make_clock(settings)
     )
-    if agent is None:
-        raise RuntimeError("PARKING_ADMIN_CHANNEL is off, there is nothing to sync.")
     outcomes = agent.sync_all()
     if not outcomes:
         print("No pending reservations.")
@@ -208,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
         return COMMANDS[args.command](get_settings(), args)
     except RuntimeError as error:
         print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except sqlite3.Error as error:
+        print(f"Error: database: {error}", file=sys.stderr)
         return 1
 
 

@@ -31,7 +31,10 @@ class RestAdminChannel:
         try:
             response = self._client.request(method, path, headers=self._headers, **kwargs)
         except httpx.HTTPError as error:
-            raise ChannelError(f"Admin service is not reachable: {error}") from error
+            raise ChannelError(
+                f"Admin service at {self._client.base_url} is not reachable ({error}). "
+                "Is 'parking-bot admin-api' running?"
+            ) from error
         if response.status_code == 404 and method == "GET":
             raise RequestGoneError(response.text)
         if response.status_code >= 400:

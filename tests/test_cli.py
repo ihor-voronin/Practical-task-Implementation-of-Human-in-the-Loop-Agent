@@ -116,3 +116,26 @@ def test_admin_api_command_starts_the_service(settings, monkeypatch):
     assert (started["host"], started["port"]) == ("127.0.0.1", 8123)
     assert started["app"].title.startswith("CityPark Central")
     assert settings.admin_db_path.exists()
+
+
+def test_sync_approvals_needs_the_admin_channel(settings, capsys, monkeypatch):
+    monkeypatch.setattr(
+        cli, "get_settings", lambda: settings.model_copy(update={"admin_channel": "off"})
+    )
+
+    assert cli.main(["sync-approvals"]) == 1
+    assert "nothing to sync" in capsys.readouterr().err
+
+
+def test_sync_approvals_prints_what_changed(admin_agent, admin_service, reservation, monkeypatch):
+    from langchain_core.messages import AIMessage
+
+    import parking_bot.assistant
+    import parking_bot.chatbot
+
+    admin_agent._writer.steps[1].responses = [AIMessage("Please approve.")]
+    admin_service.decide(admin_agent.submit(reservation), "approved", "Welcome")
+    monkeypatch.setattr(parking_bot.assistant, "build_chat_model", lambda settings: None)
+    monkeypatch.setattr(parking_bot.chatbot, "build_admin_agent", lambda *args: admin_agent)
+
+    assert cli.main(["sync-approvals"]) == 0

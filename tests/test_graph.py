@@ -12,6 +12,7 @@ from parking_bot.graph import build_graph
 from parking_bot.graph.nodes import (
     ADMIN_UNREACHABLE,
     ESCALATED,
+    ESCALATION_DELAYED,
     GREETING,
     NO_ADMINISTRATOR,
     OFF_TOPIC,
@@ -415,11 +416,15 @@ def test_status_lookup_needs_the_matching_car_number(hitl_bot, assistant, admin_
     wrong_car = hitl_bot.ask(f"status of reservation {reservation_id}, car KA0001AA", "other")
     right_car = hitl_bot.ask(f"status of reservation {reservation_id}, car AA 1234 BB", "other")
 
+    wordy = hitl_bot.ask(
+        f"My reservation number is {reservation_id} and my car is AA1234BB, status?", "other"
+    )
     guessing = hitl_bot.ask(f"status of reservation {reservation_id}, KA0001AA AA1234BB", "other")
 
     assert no_details.answer == STATUS_HELP
     assert wrong_car.answer == STATUS_NOT_FOUND
     assert guessing.answer == STATUS_NOT_FOUND
+    assert f"Reservation no. {reservation_id}" in wordy.answer
     assert f"Reservation no. {reservation_id}" in right_car.answer
 
 
@@ -457,3 +462,17 @@ def test_without_an_administrator_agent_the_reservation_just_stays_pending(bot, 
 
     assert NO_ADMINISTRATOR in turn.answer
     assert ESCALATED not in turn.answer
+
+
+def test_user_gets_the_number_even_if_escalation_breaks(hitl_bot, assistant, monkeypatch):
+    def broken(reservation, **kwargs):
+        raise ValueError("boom")
+
+    assistant.extractions = [FULL]
+    hitl_bot.ask("I want to reserve a space", "t")
+    monkeypatch.setattr(AdminAgent, "submit", lambda self, r, **kw: broken(r))
+
+    turn = hitl_bot.ask("yes", "t")
+
+    assert not turn.error
+    assert f"no. {turn.reservation_id}" in turn.answer and ESCALATION_DELAYED in turn.answer

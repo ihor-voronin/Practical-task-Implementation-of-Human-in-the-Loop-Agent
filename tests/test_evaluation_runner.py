@@ -196,3 +196,11 @@ def test_admin_replies_are_scored_per_expected_decision():
     assert result.failures == [
         {"id": "a2", "reply": "no", "expected": "refused", "got": "approved"}
     ]
+
+
+def test_admin_reply_rows_are_well_formed(settings):
+    rows = load_jsonl(settings.eval_dir / "admin_replies.jsonl")
+
+    assert len({row["id"] for row in rows}) == len(rows)
+    assert all(row["reply"].strip() for row in rows)
+    assert {row["expected"] for row in rows} == {"approved", "refused", "unclear"}

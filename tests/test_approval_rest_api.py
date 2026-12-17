@@ -90,8 +90,9 @@ def test_clarification_returns_the_request_to_the_queue(admin_client, request_id
     assert response.json()["agent_note"] == "Approve or refuse?"
 
 
-def test_blank_reply_is_refused(admin_client):
-    headers = {"X-API-Key": ADMIN_KEY}
-    admin_client.post("/requests", json={"reservation_id": 1, "message": "m"}, headers=headers)
-    response = admin_client.post("/requests/1/reply", json={"message": "   "}, headers=headers)
+def test_blank_reply_is_refused(admin_client, request_id):
+    response = admin_client.post(
+        f"/requests/{request_id}/reply", json={"message": "   "}, headers=AUTH
+    )
+
     assert response.status_code == 422

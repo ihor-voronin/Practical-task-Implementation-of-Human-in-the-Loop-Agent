@@ -28,11 +28,12 @@ services:
     image: parking-bot:local
     profiles: ["bot"]
     command: ["admin-api", "--host", "0.0.0.0"]
-    env_file: .env
+    environment:
+      PARKING_ADMIN_API_KEY: ${PARKING_ADMIN_API_KEY:?set PARKING_ADMIN_API_KEY in .env}
     volumes:
       - admin_data:/app/var
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test:
         - CMD

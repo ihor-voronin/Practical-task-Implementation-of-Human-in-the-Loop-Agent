@@ -29,6 +29,12 @@ def test_classify_returns_model_decision(repo):
     assert "exactly one intent" in model.calls[0][0].content
 
 
+def test_classify_knows_the_status_intent(repo):
+    assistant, _ = _assistant(repo, _call("RouteDecision", {"intent": "status"}))
+
+    assert assistant.classify("is it confirmed?", [], reservation_active=False) == "status"
+
+
 def test_classify_falls_back_to_info_on_garbage(repo):
     assistant, _ = _assistant(repo, _call("RouteDecision", {"intent": "nonsense"}))
 

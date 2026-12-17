@@ -84,7 +84,9 @@ STATUS_NOT_FOUND = (
 ADMIN_UNREACHABLE = "(could not check with the administrator, this may be outdated)"
 
 _RESERVATION_NUMBER = re.compile(
-    r"(?:\bno\.?|\bnumber|#|\breservation(?:\s+(?:is|id))?|\bbooking)\s*(\d{1,9})\b", re.I
+    r"(?:\bno\.?|#|\b(?:reservation|booking|number)(?:\s+(?:number|no\.?|id))?(?:\s+is)?)"
+    r"\s*[:#]?\s*(\d{1,9})\b",
+    re.I,
 )
 _PLATE_CANDIDATE = re.compile(
     r"\b[A-ZА-ЯІЇЄҐ]{2}[ -]?\d{4}[ -]?[A-ZА-ЯІЇЄҐ]{2}\b|\b[A-ZА-ЯІЇЄҐ0-9]{4,10}\b"
