@@ -1,6 +1,8 @@
 # Takes the screenshots in docs/screenshots from real console windows.
 # Needs Milvus running, an ingested collection and OPENAI_API_KEY in .env.
 # Run "parking-bot init-db" with PARKING_SQLITE_PATH=var\shots.db first.
+# The approval shots (06-08) start their own admin service on port 8010 and expect
+# a fresh var\shots.db, so that the reservation gets number 1.
 # Do not touch the keyboard while it runs: the dialogue is typed into the window.
 param([string]$Only = "")
 $ErrorActionPreference = "Stop"
@@ -23,7 +25,7 @@ public class W {
 [W]::SetProcessDPIAware() | Out-Null
 
 function Open-Console($title, $lines, $command) {
-  $inner = "title $title & mode con cols=112 lines=$lines & cd /d $root & set PATH=$root\.venv\Scripts;%PATH%& set PARKING_SQLITE_PATH=var\shots.db& prompt $G$S& cls"
+  $inner = "title $title & mode con cols=112 lines=$lines & cd /d $root & set PATH=$root\.venv\Scripts;%PATH%& set PARKING_SQLITE_PATH=var\shots.db& set PARKING_ADMIN_API_URL=http://localhost:8010& prompt $G$S& cls"
   Start-Process conhost.exe -ArgumentList "cmd.exe /k `"$inner`"" | Out-Null
   $h = [IntPtr]::Zero
   for ($i = 0; $i -lt 40; $i++) {
@@ -76,4 +78,39 @@ if (-not $Only -or $Only -eq "04-tests") {
 if (-not $Only -or $Only -eq "05-evaluation") {
   $h = Open-Console "parking-bot 05-evaluation" 12 "$bot evaluate -o var\evaluation-report.md"
   Start-Sleep -Seconds 330; Save-Shot $h "05-evaluation"
+}
+
+# approval flow: customer books, administrator answers, customer asks again
+function Run-Commands($name, $lines, $commands, $wait) {
+  $h = Open-Console "parking-bot $name" $lines $commands[0]
+  Start-Sleep -Seconds $wait
+  foreach ($c in $commands[1..($commands.Count - 1)]) { Send-Line $h $c; Start-Sleep -Seconds $wait }
+  Save-Shot $h $name
+}
+if (-not $Only -or $Only -eq "approval") {
+  $env:PARKING_ADMIN_DB_PATH = "var\shots-admin.db"
+  $api = Start-Process (Join-Path $root ".venv\Scripts\parking-bot.exe") -ArgumentList "admin-api --port 8010" -WorkingDirectory $root -WindowStyle Hidden -PassThru
+  try {
+    Start-Sleep -Seconds 8
+    $h = Open-Console "parking-bot 06-escalation" 40 "$bot chat -v"
+    Start-Sleep -Seconds 6
+    $first = $true
+    foreach ($m in @("I'd like to book a parking space", "Olena Koval, car AA 1234 BB", "tomorrow from 10:00 until 18:00", "yes", "Is my reservation confirmed?")) {
+      Send-Line $h $m; Start-Sleep -Seconds $(if ($first -or $m -eq "yes") { 26 } else { 9 }); $first = $false
+    }
+    Save-Shot $h "06-escalation"
+    Run-Commands "07-administrator" 40 @(
+      "$bot admin list",
+      "$bot admin reply 1 `"sure, tell her to use the Riverside entrance. Viktor, +380 44 555 01 20`"",
+      "$bot sync-approvals",
+      "$bot admin list --all"
+    ) 12
+    $h = Open-Console "parking-bot 08-decision" 26 "$bot chat -v"
+    Start-Sleep -Seconds 6
+    Send-Line $h "What is the status of reservation 1, car AA 1234 BB?"; Start-Sleep -Seconds 16
+    Send-Line $h "Thanks! How much is one hour?"; Start-Sleep -Seconds 8
+    Save-Shot $h "08-decision"
+  } finally {
+    Stop-Process -Id $api.Id -Force -ErrorAction SilentlyContinue
+  }
 }

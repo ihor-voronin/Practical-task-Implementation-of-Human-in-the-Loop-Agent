@@ -337,6 +337,128 @@ def screenshot_slide(deck: Deck, title: str, subtitle: str, name: str, notes: li
     deck.bullets(slide, notes, Inches(9.2), Inches(1.8), Inches(3.7), Inches(5.2), size=15)
 
 
+def stage_two(deck: Deck, report: dict) -> None:
+    slide = deck.slide("Stage 2: administrator in the loop")
+    deck.table(
+        slide,
+        [
+            ["Task", "Solution"],
+            [
+                "Second agent (LangChain) for the administrator",
+                "AdminAgent: one chain writes the request, one reads the free-text answer",
+            ],
+            [
+                "Send the request, get confirm / refuse",
+                "REST service on FastAPI; Swagger page and the parking-bot admin command",
+            ],
+            [
+                "Escalate after the details are collected",
+                "Graph nodes escalate, status and approval_updates",
+            ],
+            ["Extras", "tests for every new module, admin service in Compose and CI"],
+        ],
+        MARGIN,
+        Inches(1.5),
+        WIDTH - 2 * MARGIN,
+        Inches(0.6),
+        15,
+        first_col=Inches(4.6),
+    )
+    deck.bullets(
+        slide,
+        [
+            "Layers: domain (request and its rules), application (agent, channel port), "
+            "infrastructure (SQLite, REST API, HTTP client).",
+            "The model only words the request and reads free text. State changes are plain code.",
+        ],
+        MARGIN,
+        Inches(5.0),
+        WIDTH - 2 * MARGIN,
+        Inches(1.8),
+        16,
+    )
+
+    slide = deck.slide("How a reservation is approved")
+    deck.table(
+        slide,
+        [
+            ["Step", "Who", "What happens"],
+            ["1", "User", "confirms the summary in the chat"],
+            ["2", "Chatbot", "stores the reservation as pending, the space is held"],
+            ["3", "Admin agent", "writes the request and posts it to the admin service"],
+            ["4", "Administrator", "approves, refuses or answers in free text"],
+            ["5", "Admin agent", "reads the answer; an unclear one goes back with a note"],
+            ["6", "Chatbot", "reservation becomes confirmed or rejected, the user is told"],
+        ],
+        MARGIN,
+        Inches(1.5),
+        WIDTH - 2 * MARGIN,
+        Inches(0.55),
+        15,
+        first_col=Inches(1.0),
+    )
+    deck.bullets(
+        slide,
+        [
+            "Admin service down: the reservation is kept and the request is sent later.",
+            "The same request sent twice is stored once.",
+        ],
+        MARGIN,
+        Inches(5.6),
+        WIDTH - 2 * MARGIN,
+        Inches(1.3),
+        16,
+    )
+
+    screenshot_slide(
+        deck,
+        "Escalation to the administrator",
+        "the customer side",
+        "06-escalation.png",
+        [
+            'After "yes" the reservation is stored and sent for approval.',
+            "A status question shows that it is still waiting.",
+        ],
+    )
+    screenshot_slide(
+        deck,
+        "The administrator answers",
+        "parking-bot admin, the same API as Swagger",
+        "07-administrator.png",
+        [
+            "The reply is free text with a staff name and phone number.",
+            "sync-approvals lets the agent read it: approved, with the instruction as a note.",
+        ],
+    )
+    screenshot_slide(
+        deck,
+        "The decision reaches the customer",
+        "a new chat, found by reservation and car number",
+        "08-decision.png",
+        [
+            "The reservation is confirmed and the note is shown.",
+            "The staff name and phone number from the reply are not passed on.",
+        ],
+    )
+
+    replies = report.get("5. Administrator replies")
+    if replies:
+        slide = deck.slide("Evaluation: reading the administrator's replies")
+        deck.table(slide, replies[0], MARGIN, Inches(1.5), Inches(7), Inches(0.55), 15)
+        deck.bullets(
+            slide,
+            [
+                "20 hand-written replies labelled approved, refused or unclear.",
+                "The prompt was tuned on similar wordings, so this is an upper bound.",
+            ],
+            MARGIN,
+            Inches(4.6),
+            WIDTH - 2 * MARGIN,
+            Inches(1.6),
+            16,
+        )
+
+
 def build() -> Path:
     report = parse_report(DOCS / "evaluation-report.md")
     retrieval = report["1. Retrieval accuracy"][0]
@@ -374,7 +496,7 @@ def build() -> Path:
     )
     deck.text(
         slide,
-        "Stage 1: RAG system and chatbot",
+        "Stage 2: human-in-the-loop agent (continues Stage 1: RAG system and chatbot)",
         MARGIN,
         Inches(3.4),
         Inches(12),
@@ -384,7 +506,7 @@ def build() -> Path:
     )
     deck.text(
         slide,
-        "LangChain · LangGraph · Milvus · SQLite · Presidio",
+        "LangChain · LangGraph · FastAPI · Milvus · SQLite · Presidio",
         MARGIN,
         Inches(4.3),
         Inches(12),
@@ -667,16 +789,19 @@ def build() -> Path:
         ],
     )
 
-    # 13. limitations
+    stage_two(deck, report)
+
     slide = deck.slide("Limitations and next steps")
     deck.bullets(
         slide,
         [
-            "Reservations stay pending: administrator approval is Stage 2 (human in the loop).",
+            "One shared API key for the admin service, no user accounts.",
+            "The bot learns about a decision when it asks; the admin service does not push it.",
+            'A condition in an approval ("only level 2") reaches the customer as a note only.',
             "Conversation memory lives in process memory and is lost on restart.",
             "Redaction uses an English NER model; Cyrillic names, addresses and salaries are missed.",
             "Evaluation sets are small and hand-written; guardrail and retrieval scores are in-sample.",
-            "Next: admin agent, MCP server that records approved reservations, full LangGraph orchestration.",
+            "Next: MCP server that records approved reservations, full LangGraph orchestration.",
         ],
         MARGIN,
         Inches(1.6),
@@ -690,7 +815,7 @@ def build() -> Path:
     props.author = props.last_modified_by = "Ihor Voronin"
     props.comments = ""
     props.created = props.modified = datetime.now()
-    deck.prs.core_properties.title = "Parking Reservation Chatbot - Stage 1"
+    deck.prs.core_properties.title = "Parking Reservation Chatbot - Stage 2"
     deck.prs.save(output)
     return output
 

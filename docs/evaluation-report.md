@@ -1,6 +1,6 @@
 # Evaluation Report
 
-Generated on 2026-12-16 15:06 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
+Generated on 2026-12-17 12:41 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
 
 ## Configuration
 
@@ -71,8 +71,8 @@ Sensitive values the redactor did not remove:
 
 | Step | Requests | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- |
-| Retrieval (embed query + vector search) | 38 | 318 ms | 172 ms | 1319 ms | 1762 ms |
-| Full answer (guards + router + RAG + tools) | 20 | 2303 ms | 2323 ms | 3607 ms | 3651 ms |
+| Retrieval (embed query + vector search) | 38 | 209 ms | 181 ms | 378 ms | 528 ms |
+| Full answer (guards + router + RAG + tools) | 20 | 2635 ms | 2612 ms | 3914 ms | 4307 ms |
 
 ### Load test
 
@@ -80,9 +80,9 @@ Concurrent users, each asking questions in their own conversation.
 
 | Users | Requests | Errors | Throughput | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 5 | 0 | 0.36 req/s | 2.77 s | 2.76 s | 2.89 s | 2.92 s |
-| 4 | 20 | 0 | 1.17 req/s | 3.13 s | 2.95 s | 4.18 s | 4.71 s |
-| 8 | 40 | 0 | 2.37 req/s | 2.90 s | 2.82 s | 3.97 s | 4.85 s |
+| 1 | 5 | 0 | 0.36 req/s | 2.78 s | 2.67 s | 3.07 s | 3.12 s |
+| 4 | 20 | 0 | 0.43 req/s | 6.23 s | 3.04 s | 34.83 s | 34.85 s |
+| 8 | 40 | 0 | 0.56 req/s | 4.54 s | 2.53 s | 8.49 s | 61.78 s |
 
 ## 4. Answer accuracy
 
@@ -97,9 +97,21 @@ Concurrent users, each asking questions in their own conversation.
 
 `sql` questions need a tool call to the database, `rag` questions are answered from retrieved documents, `unknown` questions have no answer in the data and the bot is expected to say so.
 
-## 5. Limitations
+## 5. Administrator replies
+
+20 free-text answers from `data/eval/admin_replies.jsonl`. The administrator agent has to read each one as approved, refused or unclear; an unclear answer goes back to the administrator instead of being guessed.
+
+| Expected decision | Read correctly | Accuracy |
+| --- | --- | --- |
+| approved | 8/8 | 100% |
+| refused | 6/6 | 100% |
+| unclear | 6/6 | 100% |
+| **all** | 20/20 | 100% |
+
+## 6. Limitations
 
 - The data sets are small and hand-written, so differences of a few points are noise.
+- The prompt that reads administrator replies was written with these same replies in view, so that score is in-sample as well.
 - The input rules were developed against the attack and benign prompts used here; their scores are in-sample and should be read as an upper bound. Prompts phrased differently can get past the rules, which is why the retrieval filter and the output redaction exist as independent layers.
 - The query focusing rule and the chunk size were chosen with these same retrieval questions, so the retrieval scores are optimistic too.
 - Output redaction relies on an English NER model and a few patterns. Names written in Cyrillic, home addresses, salaries and bare card suffixes are not recognised; the sample set contains such cases on purpose.

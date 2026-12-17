@@ -69,6 +69,37 @@ flowchart LR
 A question asked in the middle ("what's the daily price?") is answered and the bot returns
 to the pending field; nothing collected so far is lost.
 
+## Administrator approval (Stage 2)
+
+![Approval flow](approval-flow.svg)
+
+Reservations are approved by the administrator, not by the bot. A second agent sends the
+request and applies the answer.
+
+The approval code is split into three layers so that the rules do not depend on the transport:
+
+- domain: `ApprovalRequest`. A request is `pending`, then possibly `replied` (free text
+  waiting to be read), then `approved` or `refused`. A final request cannot be changed
+  (`AlreadyDecidedError`).
+- application: `AdminAgent` and the `AdminChannel` port (the way to the administrator).
+- infrastructure: the FastAPI app, the SQLite store and the HTTP client that implements
+  `AdminChannel`.
+
+For e-mail or a messenger only a new `AdminChannel` is needed.
+
+The model is used in two places: to word the request and to read a free-text answer. It
+does not change any state itself.
+
+- The facts of a request (customer, car, space, period, free spaces) are attached as
+  structured details next to the text, so the administrator does not depend on the wording.
+- A decision is written with `UPDATE ... WHERE status = 'pending'`. If it arrives twice it
+  is applied once.
+
+If the admin service cannot be reached when the user confirms, the reservation is kept and
+the request is sent on the user's next message or by `parking-bot sync-approvals`. Sending
+the same request twice returns the first one. A request left over from an older
+`parking.db` under the same reservation number is replaced.
+
 ## Data protection
 
 Three layers, each effective on its own:
