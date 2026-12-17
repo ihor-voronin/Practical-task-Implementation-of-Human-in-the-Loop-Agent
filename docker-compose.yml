@@ -1,5 +1,7 @@
 # Milvus standalone with embedded etcd and local storage, one container is enough here.
-# The chatbot itself is optional: docker compose run --rm bot
+# The chatbot and the admin service are optional:
+#   docker compose --profile bot up -d admin-api
+#   docker compose run --rm bot
 services:
   bot:
     build: .
@@ -9,13 +11,37 @@ services:
     environment:
       PARKING_VECTOR_BACKEND: milvus
       PARKING_MILVUS_URI: http://milvus:19530
+      PARKING_ADMIN_API_URL: http://admin-api:8000
     volumes:
       - bot_data:/app/var
     depends_on:
       milvus:
         condition: service_healthy
+      admin-api:
+        condition: service_healthy
     stdin_open: true
     tty: true
+
+  # where the administrator approves or refuses reservations
+  admin-api:
+    build: .
+    image: parking-bot:local
+    profiles: ["bot"]
+    command: ["admin-api", "--host", "0.0.0.0"]
+    env_file: .env
+    volumes:
+      - admin_data:/app/var
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   milvus:
     image: milvusdb/milvus:v3.0.8
@@ -56,3 +82,4 @@ configs:
 volumes:
   milvus_data:
   bot_data:
+  admin_data:

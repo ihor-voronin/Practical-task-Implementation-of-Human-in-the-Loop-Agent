@@ -89,3 +89,17 @@ jobs:
           cache-to: type=gha,mode=max
       - name: The image starts
         run: docker run --rm parking-bot:ci --help
+      - name: The admin service answers
+        run: |
+          docker run -d --name admin -p 8000:8000 -e PARKING_ADMIN_API_KEY=ci-key \
+            parking-bot:ci admin-api --host 0.0.0.0
+          for attempt in $(seq 1 30); do
+            curl -sf http://localhost:8000/health && break
+            sleep 1
+          done
+          curl -sf http://localhost:8000/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/requests)" = 401
+          curl -sf -H 'X-API-Key: ci-key' http://localhost:8000/requests
+      - name: Admin service logs
+        if: failure()
+        run: docker logs admin
