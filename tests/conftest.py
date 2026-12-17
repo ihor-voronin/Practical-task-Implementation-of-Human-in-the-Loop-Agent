@@ -5,11 +5,19 @@ from datetime import datetime
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
+from parking_bot.approval import AdminAgent
+from parking_bot.approval.infrastructure import (
+    RestAdminChannel,
+    SqliteRequestRepository,
+    create_app,
+)
+from parking_bot.approval.infrastructure import connect as connect_admin
 from parking_bot.config import Settings
 from parking_bot.db import ParkingRepository, connect, init_db
 from parking_bot.graph import Dependencies
@@ -75,6 +83,8 @@ class FakeAssistant:
             return "reservation"
         if any(word in lowered for word in ("hello", "thanks", "hi ")):
             return "smalltalk"
+        if "status" in lowered or "any news" in lowered:
+            return "status"
         if "weather" in lowered:
             return "off_topic"
         if "?" in lowered:
@@ -117,7 +127,9 @@ def repo(conn) -> ParkingRepository:
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    return Settings(_env_file=None, vector_backend="memory", embedding_provider="fake")
+    return Settings(
+        _env_file=None, vector_backend="memory", embedding_provider="fake", admin_channel="off"
+    )
 
 
 @pytest.fixture(scope="session")
@@ -145,4 +157,57 @@ def deps(assistant, knowledge_base, repo, redactor) -> Dependencies:
         repository=repo,
         redactor=redactor,
         clock=lambda: NOW,
+    )
+
+
+ADMIN_KEY = "test-key"
+
+
+def verdict(decision: str, reason: str = "") -> AIMessage:
+    """Model reply that reads an administrator's answer."""
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "AdminVerdict", "args": {"decision": decision, "reason": reason}, "id": "v"}
+        ],
+    )
+
+
+@pytest.fixture
+def admin_repo() -> SqliteRequestRepository:
+    connection = connect_admin(":memory:")
+    yield SqliteRequestRepository(connection)
+    connection.close()
+
+
+@pytest.fixture
+def admin_client(admin_repo) -> TestClient:
+    """The admin API served in-process."""
+    return TestClient(create_app(admin_repo, ADMIN_KEY))
+
+
+@pytest.fixture
+def channel(admin_client) -> RestAdminChannel:
+    return RestAdminChannel("http://testserver", ADMIN_KEY, client=admin_client)
+
+
+@pytest.fixture
+def admin_model() -> ScriptedChatModel:
+    return ScriptedChatModel(responses=[])
+
+
+@pytest.fixture
+def admin_agent(admin_model, channel, repo) -> AdminAgent:
+    return AdminAgent(admin_model, channel, repo, lambda: NOW)
+
+
+@pytest.fixture
+def reservation(repo):
+    return repo.create_reservation(
+        first_name="Olena",
+        last_name="Koval",
+        car_number="AA1234BB",
+        start_at=datetime(2030, 5, 6, 10, 0),
+        end_at=datetime(2030, 5, 6, 18, 0),
+        created_at=NOW,
     )
