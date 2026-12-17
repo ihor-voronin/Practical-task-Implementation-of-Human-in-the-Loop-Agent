@@ -296,3 +296,43 @@ def run_load_test(
         duration_s=duration,
         latency=LatencyStats.from_samples(latencies or [0.0]),
     )
+
+
+@dataclass(frozen=True)
+class ApprovalResult:
+    """How well the administrator agent reads free-text answers."""
+
+    replies: int
+    correct: int
+    by_decision: dict[str, tuple[int, int]]
+    failures: list[dict[str, str]] = field(default_factory=list)
+
+    @property
+    def accuracy(self) -> float:
+        return self.correct / self.replies if self.replies else 0.0
+
+
+def evaluate_admin_replies(
+    interpret: Callable[[str], Any], dataset: Sequence[dict[str, Any]]
+) -> ApprovalResult:
+    """Compare the decision read from each reply with the labelled one."""
+    by_decision: dict[str, list[int]] = {}
+    failures: list[dict[str, str]] = []
+    correct = 0
+    for item in dataset:
+        got = interpret(item["reply"]).decision
+        ok = got == item["expected"]
+        correct += ok
+        counts = by_decision.setdefault(item["expected"], [0, 0])
+        counts[0] += ok
+        counts[1] += 1
+        if not ok:
+            failures.append(
+                {"id": item["id"], "reply": item["reply"], "expected": item["expected"], "got": got}
+            )
+    return ApprovalResult(
+        replies=len(dataset),
+        correct=correct,
+        by_decision={decision: (c[0], c[1]) for decision, c in by_decision.items()},
+        failures=failures,
+    )

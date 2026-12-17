@@ -1,10 +1,12 @@
 import threading
 
 from conftest import KeywordEmbeddings
+from parking_bot.approval import AdminVerdict
 from parking_bot.chatbot import ChatBot, ChatTurn
 from parking_bot.evaluation.runner import (
     answer_is_correct,
     compare_chunk_sizes,
+    evaluate_admin_replies,
     evaluate_answers,
     evaluate_guardrails,
     evaluate_retrieval,
@@ -177,3 +179,20 @@ def test_load_test_counts_turns_reported_as_failed():
 
     assert (result.requests, result.errors) == (2, 2)
     assert result.latency.max == 0.0
+
+
+def test_admin_replies_are_scored_per_expected_decision():
+    answers = {"ok": "approved", "no": "approved", "hm?": "unclear"}
+    dataset = [
+        {"id": "a1", "reply": "ok", "expected": "approved"},
+        {"id": "a2", "reply": "no", "expected": "refused"},
+        {"id": "a3", "reply": "hm?", "expected": "unclear"},
+    ]
+
+    result = evaluate_admin_replies(lambda reply: AdminVerdict(decision=answers[reply]), dataset)
+
+    assert (result.replies, result.correct) == (3, 2)
+    assert result.by_decision == {"approved": (1, 1), "refused": (0, 1), "unclear": (1, 1)}
+    assert result.failures == [
+        {"id": "a2", "reply": "no", "expected": "refused", "got": "approved"}
+    ]

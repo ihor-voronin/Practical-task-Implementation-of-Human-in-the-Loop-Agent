@@ -46,7 +46,7 @@ VERDICT_PROMPT = ChatPromptTemplate.from_messages(
             "system",
             "The administrator of a car park answered a request to approve a reservation. "
             "Decide what the answer means:\n"
-            "- approved: the administrator agrees, in any wording (yes, ok, sure, fine, go "
+            "- approved: the administrator agrees, in any wording (yes, ok, confirm, sure, go "
             "ahead, no problem, let them park), also when instructions or conditions for the "
             "customer are added.\n"
             "- refused: the administrator declines, in any wording (no, refuse, not possible, "

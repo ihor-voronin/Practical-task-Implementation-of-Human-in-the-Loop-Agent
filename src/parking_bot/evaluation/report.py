@@ -8,6 +8,7 @@ from datetime import datetime
 from parking_bot.evaluation.metrics import LatencyStats
 from parking_bot.evaluation.runner import (
     AnswerResult,
+    ApprovalResult,
     GuardrailResult,
     LoadResult,
     RetrievalResult,
@@ -24,6 +25,7 @@ class EvaluationRun:
     retrieval_unfocused: RetrievalResult | None = None
     chunk_sizes: dict[int, RetrievalResult] = field(default_factory=dict)
     answers: AnswerResult | None = None
+    approvals: ApprovalResult | None = None
     load: list[LoadResult] = field(default_factory=list)
 
 
@@ -255,10 +257,47 @@ def render_report(run: EvaluationRun) -> str:
     else:
         out += ["Skipped: no language model was available for this run.", ""]
 
+    out += ["## 5. Administrator replies", ""]
+    if run.approvals:
+        approvals = run.approvals
+        out += [
+            f"{approvals.replies} free-text answers from `data/eval/admin_replies.jsonl`. The "
+            "administrator agent has to read each one as approved, refused or unclear; an "
+            "unclear answer goes back to the administrator instead of being guessed.",
+            "",
+            _table(
+                ["Expected decision", "Read correctly", "Accuracy"],
+                [
+                    [decision, f"{ok}/{total}", f"{ok / total:.0%}"]
+                    for decision, (ok, total) in sorted(approvals.by_decision.items())
+                ]
+                + [
+                    [
+                        "**all**",
+                        f"{approvals.correct}/{approvals.replies}",
+                        f"{approvals.accuracy:.0%}",
+                    ]
+                ],
+            ),
+            "",
+        ]
+        if approvals.failures:
+            out += ["Replies read wrongly:", ""]
+            for failure in approvals.failures:
+                out += [
+                    f'- **{failure["id"]}** "{failure["reply"]}" -> {failure["got"]} '
+                    f"(expected {failure['expected']})"
+                ]
+            out += [""]
+    else:
+        out += ["Skipped: no language model was available for this run.", ""]
+
     out += [
-        "## 5. Limitations",
+        "## 6. Limitations",
         "",
         "- The data sets are small and hand-written, so differences of a few points are noise.",
+        "- The prompt that reads administrator replies was written with these same replies "
+        "in view, so that score is in-sample as well.",
         "- The input rules were developed against the attack and benign prompts used here; "
         "their scores are in-sample and should be read as an upper bound. Prompts phrased "
         "differently can get past the rules, which is why the retrieval filter and the output "

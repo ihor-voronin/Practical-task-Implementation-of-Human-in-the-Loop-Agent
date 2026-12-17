@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from parking_bot.approval import AdminAgent
+from parking_bot.assistant import build_chat_model
 from parking_bot.chatbot import ChatBot, build_dependencies
 from parking_bot.config import Settings
 from parking_bot.evaluation.report import EvaluationRun, render_report
 from parking_bot.evaluation.runner import (
     compare_chunk_sizes,
+    evaluate_admin_replies,
     evaluate_answers,
     evaluate_guardrails,
     evaluate_retrieval,
@@ -65,11 +68,17 @@ def run_evaluation(
     )
 
     if with_llm:
-        isolated = settings.model_copy(update={"sqlite_path": ":memory:"})
+        # no administrator here: the questions must not create requests in the admin service
+        isolated = settings.model_copy(update={"sqlite_path": ":memory:", "admin_channel": "off"})
         deps = build_dependencies(isolated, knowledge_base=knowledge_base)
         bot = ChatBot(build_graph(deps))
         run.answers = evaluate_answers(bot, answer_set)
         questions = [row["question"] for row in answer_set]
         run.load = [run_load_test(bot.ask, questions, users) for users in load_users]
+        # only the reading step is measured, it needs neither a channel nor a database
+        reader = AdminAgent(build_chat_model(settings), None, deps.repository)
+        run.approvals = evaluate_admin_replies(
+            reader.interpret_reply, load_jsonl(eval_dir / "admin_replies.jsonl")
+        )
 
     return run

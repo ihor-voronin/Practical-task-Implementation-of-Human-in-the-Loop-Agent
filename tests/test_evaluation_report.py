@@ -3,7 +3,13 @@ from datetime import datetime
 from parking_bot.evaluation import run_evaluation
 from parking_bot.evaluation.metrics import LatencyStats
 from parking_bot.evaluation.report import EvaluationRun, render_report
-from parking_bot.evaluation.runner import AnswerResult, GuardrailResult, LoadResult, RetrievalResult
+from parking_bot.evaluation.runner import (
+    AnswerResult,
+    ApprovalResult,
+    GuardrailResult,
+    LoadResult,
+    RetrievalResult,
+)
 
 LATENCY = LatencyStats(count=2, mean=0.012, p50=0.011, p95=0.02, max=0.021)
 
@@ -89,3 +95,26 @@ def test_report_shows_what_query_focusing_gives():
     report = render_report(_run(retrieval_unfocused=plain))
 
     assert "embedded as typed: MRR 0.500" in report
+
+
+def test_report_shows_how_administrator_replies_were_read():
+    approvals = ApprovalResult(
+        replies=3,
+        correct=2,
+        by_decision={"approved": (1, 1), "refused": (0, 1), "unclear": (1, 1)},
+        failures=[{"id": "a2", "reply": "no way", "expected": "refused", "got": "unclear"}],
+    )
+
+    report = render_report(_run(approvals=approvals))
+
+    assert "## 5. Administrator replies" in report
+    assert "| refused | 0/1 | 0% |" in report
+    assert "| **all** | 2/3 | 67% |" in report
+    assert '**a2** "no way" -> unclear (expected refused)' in report
+
+
+def test_report_says_when_administrator_replies_were_not_evaluated():
+    report = render_report(_run())
+
+    assert report.count("Skipped: no language model") == 2
+    assert "## 6. Limitations" in report
