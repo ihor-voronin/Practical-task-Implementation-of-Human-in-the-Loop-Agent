@@ -77,11 +77,14 @@ STATUS_HELP = (
     "I need the reservation number and the car number, "
     f"e.g. reservation 12, car {EXAMPLE_CAR_NUMBER}."
 )
-STATUS_NOT_FOUND = "I could not find a reservation with that number and car number."
+STATUS_NOT_FOUND = (
+    "I could not find a reservation with that number and car number. "
+    f"Please send just the two, e.g. reservation 12, car {EXAMPLE_CAR_NUMBER}."
+)
 ADMIN_UNREACHABLE = "(could not check with the administrator, this may be outdated)"
 
 _RESERVATION_NUMBER = re.compile(
-    r"(?:\bno\.?|\bnumber|#|\breservation|\bbooking)\s*(\d{1,9})\b", re.I
+    r"(?:\bno\.?|\bnumber|#|\breservation(?:\s+(?:is|id))?|\bbooking)\s*(\d{1,9})\b", re.I
 )
 _PLATE_CANDIDATE = re.compile(
     r"\b[A-ZА-ЯІЇЄҐ]{2}[ -]?\d{4}[ -]?[A-ZА-ЯІЇЄҐ]{2}\b|\b[A-ZА-ЯІЇЄҐ0-9]{4,10}\b"
@@ -105,7 +108,7 @@ class Dependencies:
     clock: Callable[[], datetime]
     top_k: int = 4
     max_reservation_days: int = 30
-    # the second agent; without it reservations simply stay pending
+    # admin agent, None when PARKING_ADMIN_CHANNEL=off
     admin_agent: AdminAgent | None = None
 
 
@@ -340,6 +343,10 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         except ChannelError as error:
             # the reservation is stored, sync retries the hand-over later
             logger.warning("Reservation %s not escalated: %s", reservation_id, error)
+            note = ESCALATION_DELAYED
+        except Exception:
+            # it is already stored, the user must still get the number
+            logger.exception("Reservation %s not escalated", reservation_id)
             note = ESCALATION_DELAYED
         return {
             "answer": f"{state['answer']} {note}",

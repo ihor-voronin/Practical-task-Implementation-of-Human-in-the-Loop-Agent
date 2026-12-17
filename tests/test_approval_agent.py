@@ -1,9 +1,8 @@
 import httpx
-import pytest
 from langchain_core.messages import AIMessage
 
 from conftest import ADMIN_KEY, NOW, verdict
-from parking_bot.approval import AdminAgent, ChannelError
+from parking_bot.approval import AdminAgent
 from parking_bot.approval.application.agent import CLARIFICATION
 from parking_bot.approval.infrastructure import RestAdminChannel
 
@@ -200,6 +199,8 @@ def test_old_request_is_not_reused_for_another_customer(admin_agent, admin_model
         created_at=NOW,
     )
 
-    with pytest.raises(ChannelError):
-        admin_agent.submit(reservation)
-    assert repo.get_reservation(reservation.id).status == "pending"
+    request_id = admin_agent.submit(reservation)
+
+    request = channel.fetch(request_id)
+    assert (request.status, request.details["car_number"]) == ("pending", "AA1234BB")
+    assert admin_agent.sync(reservation.id).status == "pending"

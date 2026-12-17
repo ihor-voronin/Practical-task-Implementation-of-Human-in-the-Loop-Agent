@@ -79,7 +79,10 @@ class RestAdminChannel:
 
     def list_requests(self, status: str | None = None) -> list[ApprovalRequest]:
         params = {"status": status} if status else None
-        return [self._parse(item) for item in self._call("GET", "/requests", params=params)]
+        items = self._call("GET", "/requests", params=params)
+        if not isinstance(items, list):
+            raise ChannelError("Unexpected answer from the admin service")
+        return [self._parse(item) for item in items]
 
     def reply(self, request_id: int, message: str) -> ApprovalRequest:
         return self._request("POST", f"/requests/{request_id}/reply", json={"message": message})

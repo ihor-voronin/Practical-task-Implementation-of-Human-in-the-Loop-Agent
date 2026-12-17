@@ -68,3 +68,23 @@ def test_request_lost_by_the_service_is_sent_again(agent, fake, repo, reservatio
     assert agent.sync(reservation.id).status == "pending"
     assert len(fake.requests) == 1
     assert repo.get_reservation(reservation.id).approval_request_id == 1
+
+
+def test_decision_for_someone_else_is_not_applied(agent, fake, repo, reservation):
+    other = repo.create_reservation(
+        first_name="Ivan",
+        last_name="Bondar",
+        car_number="KA7777KA",
+        start_at=datetime(2030, 5, 6, 10, 0),
+        end_at=datetime(2030, 5, 6, 18, 0),
+        created_at=NOW,
+    )
+    agent.submit(reservation)
+    agent.submit(other)
+    # the service starts from scratch and the other reservation gets request 1
+    fake.requests.clear()
+    agent.sync(other.id)
+    fake.requests[1].decide("refused", "blacklisted", "administrator", NOW)
+
+    assert agent.sync(reservation.id).status == "pending"
+    assert agent.sync(other.id).status == "rejected"

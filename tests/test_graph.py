@@ -11,6 +11,7 @@ from parking_bot.chatbot import ChatBot
 from parking_bot.graph import build_graph
 from parking_bot.graph.nodes import (
     ADMIN_UNREACHABLE,
+    ESCALATED,
     GREETING,
     NO_ADMINISTRATOR,
     OFF_TOPIC,
@@ -455,4 +456,4 @@ def test_without_an_administrator_agent_the_reservation_just_stays_pending(bot, 
     turn = bot.ask("yes", "t")
 
     assert NO_ADMINISTRATOR in turn.answer
-    assert "sent it to the administrator" not in turn.answer
+    assert ESCALATED not in turn.answer

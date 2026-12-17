@@ -148,8 +148,8 @@ class AdminAgent:
         """Send the reservation to the administrator. Raises ChannelError."""
         message, facts = self.compose_request(reservation, plain=plain)
         request = self._channel.send(reservation.id, message, facts)
-        if request.details.get("car_number") != reservation.car_number:
-            # reservation numbers started again (new parking.db) but admin.db is old
+        if request.final or request.details.get("car_number") != reservation.car_number:
+            # should not happen, the service replaces requests left from an old parking.db
             raise ChannelError(
                 f"The admin service has a different request for reservation {reservation.id}"
             )
@@ -185,6 +185,9 @@ class AdminAgent:
 
         try:
             request = self._channel.fetch(reservation.approval_request_id)
+            if request.reservation_id != reservation.id:
+                # admin.db was recreated, this number now belongs to someone else
+                raise RequestGoneError(f"request {request.id} is for another reservation")
         except RequestGoneError:
             logger.warning("Request for reservation %s is gone, sending again", reservation.id)
             self.submit(reservation, plain=True)

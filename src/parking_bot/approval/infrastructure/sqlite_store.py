@@ -49,6 +49,10 @@ def _to_request(row: sqlite3.Row) -> ApprovalRequest:
     return ApprovalRequest(**data)
 
 
+def _same_booking(old: dict[str, str], new: dict[str, str]) -> bool:
+    return all(old.get(key) == new.get(key) for key in ("customer", "car_number", "period"))
+
+
 class SqliteRequestRepository:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
@@ -60,6 +64,14 @@ class SqliteRequestRepository:
     ) -> tuple[ApprovalRequest, bool]:
         """Returns (request, created)."""
         with self._lock:
+            old = self._conn.execute(
+                "SELECT details FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
+            ).fetchone()
+            if old and not _same_booking(json.loads(old["details"]), details):
+                # left over from an earlier parking.db, the number was given out again
+                self._conn.execute(
+                    "DELETE FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
+                )
             cursor = self._conn.execute(
                 "INSERT OR IGNORE INTO approval_requests "
                 "(reservation_id, message, details, created_at) VALUES (?, ?, ?, ?)",
