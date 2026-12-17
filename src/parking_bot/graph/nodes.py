@@ -84,8 +84,11 @@ STATUS_NOT_FOUND = (
 ADMIN_UNREACHABLE = "(could not check with the administrator, this may be outdated)"
 
 _RESERVATION_NUMBER = re.compile(
-    r"(?:\bno\.?|#|\b(?:reservation|booking|number)(?:\s+(?:number|no\.?|id))?(?:\s+is)?)"
-    r"\s*[:#]?\s*(\d{1,9})\b",
+    r"(?:\bno\.?|[#№]|\b(?:reservation|booking|number)(?:\s+(?:number|no\.?|id))?(?:\s+is)?)"
+    r"\s*[:#№]?\s*(\d{1,9})\b"
+    # not a time, a date or a count
+    r"(?!\s*(?::\d|[./-]\d|(?:spaces?|cars?|days?|hours?|"
+    r"jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b))",
     re.I,
 )
 _PLATE_CANDIDATE = re.compile(
@@ -370,10 +373,10 @@ def make_nodes(deps: Dependencies) -> dict[str, Callable[[ChatState], dict[str, 
         message = _last_user_message(state)
         ids = list(state.get("submitted", []))
         looked_up = find_reservation_in_message(message, deps.repository)
+        has_number = _RESERVATION_NUMBER.search(message) is not None
         if looked_up is not None:
             ids = [looked_up.id]
-        elif not ids:
-            has_number = _RESERVATION_NUMBER.search(message) is not None
+        elif has_number or not ids:
             return {
                 "answer": (STATUS_NOT_FOUND if has_number else STATUS_HELP) + _resume_note(state),
                 # the hint shows a sample plate

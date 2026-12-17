@@ -15,7 +15,7 @@ MAX_COMMENT = 500
 
 
 class NewRequestIn(BaseModel):
-    reservation_id: int = Field(gt=0)
+    reservation_id: int = Field(gt=0, lt=2**63)
     message: str = Field(min_length=1, max_length=MAX_MESSAGE)
     details: dict[str, str] = Field(default_factory=dict)
 

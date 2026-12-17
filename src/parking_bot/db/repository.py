@@ -52,11 +52,12 @@ class Reservation:
     status: str
     approval_request_id: int | None = None
     admin_comment: str | None = None
+    created_at: str = ""
 
 
 _RESERVATION_SELECT = (
     "SELECT r.id, r.first_name, r.last_name, r.car_number, s.label AS space_label, "
-    "r.start_at, r.end_at, r.status, r.approval_request_id, r.admin_comment "
+    "r.start_at, r.end_at, r.status, r.approval_request_id, r.admin_comment, r.created_at "
     "FROM reservations AS r JOIN parking_spaces AS s ON s.id = r.space_id "
 )
 
@@ -233,6 +234,7 @@ class ParkingRepository:
             start_at=start_at.replace(tzinfo=None),
             end_at=end_at.replace(tzinfo=None),
             status="pending",
+            created_at=_iso(created),
         )
 
     @_locked

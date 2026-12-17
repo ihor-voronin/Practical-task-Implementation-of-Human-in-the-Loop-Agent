@@ -112,6 +112,8 @@ class AdminAgent:
             f"{reservation.end_at:%Y-%m-%d %H:%M}",
             "free": str(free.get(space_type, 0)),
             "total": str(total.get(space_type, 0)),
+            # tells this booking from an older one that had the same number
+            "booked_at": reservation.created_at,
         }
 
     def compose_request(
@@ -148,11 +150,6 @@ class AdminAgent:
         """Send the reservation to the administrator. Raises ChannelError."""
         message, facts = self.compose_request(reservation, plain=plain)
         request = self._channel.send(reservation.id, message, facts)
-        if request.final or request.details.get("car_number") != reservation.car_number:
-            # should not happen, the service replaces requests left from an old parking.db
-            raise ChannelError(
-                f"The admin service has a different request for reservation {reservation.id}"
-            )
         self._repository.set_approval_request(reservation.id, request.id)
         logger.info("Reservation %s sent as request %s", reservation.id, request.id)
         return request.id

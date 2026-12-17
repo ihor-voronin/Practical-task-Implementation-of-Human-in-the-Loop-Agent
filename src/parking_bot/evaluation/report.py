@@ -297,7 +297,7 @@ def render_report(run: EvaluationRun) -> str:
         "",
         "- The data sets are small and hand-written, so differences of a few points are noise.",
         "- The prompt that reads administrator replies was written with these same replies "
-        "in view (first run 19/20), so that score is in-sample as well. Only the decision "
+        "in view, so that score is in-sample as well. Only the decision "
         "is scored, not the reason passed to the customer.",
         "- The input rules were developed against the attack and benign prompts used here; "
         "their scores are in-sample and should be read as an upper bound. Prompts phrased "

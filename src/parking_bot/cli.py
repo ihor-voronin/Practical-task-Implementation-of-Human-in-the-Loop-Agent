@@ -210,6 +210,10 @@ COMMANDS = {
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    # a redirected Windows console cannot print Cyrillic and would raise
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     # presidio warns about every recogniser of a language we don't load
     logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)

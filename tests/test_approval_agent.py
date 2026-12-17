@@ -204,3 +204,18 @@ def test_old_request_is_not_reused_for_another_customer(admin_agent, admin_model
     request = channel.fetch(request_id)
     assert (request.status, request.details["car_number"]) == ("pending", "AA1234BB")
     assert admin_agent.sync(reservation.id).status == "pending"
+
+
+def test_decision_made_before_the_bot_knew_the_request_id(
+    admin_agent, admin_model, channel, repo, reservation
+):
+    # the first POST went through but its answer was lost
+    _, facts = admin_agent.compose_request(reservation, plain=True)
+    sent = channel.send(reservation.id, "Please approve.", facts)
+    channel.decide(sent.id, "approved", "Welcome")
+
+    assert admin_agent.sync(reservation.id).status == "pending"
+    outcome = admin_agent.sync(reservation.id)
+
+    assert (outcome.status, outcome.comment) == ("confirmed", "Welcome")
+    assert len(channel.list_requests()) == 1

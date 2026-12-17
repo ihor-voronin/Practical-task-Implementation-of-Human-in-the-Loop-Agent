@@ -96,3 +96,13 @@ def test_blank_reply_is_refused(admin_client, request_id):
     )
 
     assert response.status_code == 422
+
+
+def test_huge_ids_are_refused_not_crashed(admin_client):
+    huge = 2**64
+    created = admin_client.post(
+        "/requests", json={"reservation_id": huge, "message": "m"}, headers=AUTH
+    )
+
+    assert created.status_code == 422
+    assert admin_client.get(f"/requests/{huge}", headers=AUTH).status_code == 422

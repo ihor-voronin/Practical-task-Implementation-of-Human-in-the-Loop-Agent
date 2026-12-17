@@ -108,3 +108,9 @@ def test_more_access_code_phrasings(redactor, text):
 
     assert "ACCESS_CODE" in result.entities
     assert not any(secret in result.text for secret in ("7391", "4410", "hunter2"))
+
+
+def test_cyrillic_words_are_not_taken_for_names(redactor):
+    result = redactor.redact("Reason: Немає місць. Вітаємо!")
+
+    assert result.text == "Reason: Немає місць. Вітаємо!"

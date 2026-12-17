@@ -32,10 +32,17 @@ def test_request_left_from_an_old_database_is_replaced(admin_repo):
     fresh, created = admin_repo.add(7, "new", booking)
     assert created and fresh.id != other.id
 
-    # same booking again, but the old request already has a decision
-    admin_repo.update(fresh.id, lambda r: r.decide("approved", "", "administrator", datetime.now()))
-    again, created = admin_repo.add(7, "new", booking)
-    assert created and again.status == "pending"
+
+def test_decided_request_is_kept_when_the_same_booking_is_sent_again(admin_repo):
+    # the bot lost the answer to its first POST and the admin decided meanwhile
+    booking = {"customer": "Olena Koval", "car_number": "AA1234BB", "booked_at": "2030-05-01T12:00"}
+    first, _ = admin_repo.add(7, "first", booking)
+    admin_repo.update(first.id, lambda r: r.decide("approved", "", "administrator", datetime.now()))
+
+    again, created = admin_repo.add(7, "again", booking)
+
+    assert not created
+    assert (again.id, again.status) == (first.id, "approved")
 
 
 def test_get_unknown_request_raises(admin_repo):

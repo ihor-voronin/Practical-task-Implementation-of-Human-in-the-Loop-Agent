@@ -38,7 +38,11 @@ class RestAdminChannel:
         if response.status_code == 404 and method == "GET":
             raise RequestGoneError(response.text)
         if response.status_code >= 400:
-            raise ChannelError(f"Admin service answered {response.status_code}: {response.text}")
+            try:
+                detail = response.json()["detail"]
+            except (ValueError, KeyError, TypeError):
+                detail = response.text
+            raise ChannelError(f"Admin service answered {response.status_code}: {detail}")
         try:
             return response.json()
         except ValueError as error:

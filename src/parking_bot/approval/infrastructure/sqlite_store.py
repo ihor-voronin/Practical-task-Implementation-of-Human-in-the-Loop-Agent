@@ -11,7 +11,6 @@ from pathlib import Path
 
 from parking_bot.approval.application.ports import RequestNotFoundError
 from parking_bot.approval.domain import ApprovalRequest
-from parking_bot.approval.domain.request import FINAL_STATUSES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS approval_requests (
@@ -51,7 +50,9 @@ def _to_request(row: sqlite3.Row) -> ApprovalRequest:
 
 
 def _same_booking(old: dict[str, str], new: dict[str, str]) -> bool:
-    return all(old.get(key) == new.get(key) for key in ("customer", "car_number", "period"))
+    return all(
+        old.get(key) == new.get(key) for key in ("customer", "car_number", "period", "booked_at")
+    )
 
 
 class SqliteRequestRepository:
@@ -66,15 +67,10 @@ class SqliteRequestRepository:
         """Returns (request, created)."""
         with self._lock:
             old = self._conn.execute(
-                "SELECT status, details FROM approval_requests WHERE reservation_id = ?",
-                (reservation_id,),
+                "SELECT details FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
             ).fetchone()
-            if old and (
-                old["status"] in FINAL_STATUSES
-                or not _same_booking(json.loads(old["details"]), details)
-            ):
-                # the bot only sends pending reservations, so this one is left over
-                # from an earlier parking.db where the number was already used
+            if old and not _same_booking(json.loads(old["details"]), details):
+                # left over from an earlier parking.db, the number was given out again
                 self._conn.execute(
                     "DELETE FROM approval_requests WHERE reservation_id = ?", (reservation_id,)
                 )

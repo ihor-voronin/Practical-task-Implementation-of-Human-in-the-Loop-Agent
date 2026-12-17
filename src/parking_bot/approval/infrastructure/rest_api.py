@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from fastapi import status as http
 
 from parking_bot.approval.application.ports import RequestNotFoundError
@@ -20,6 +20,8 @@ from parking_bot.approval.infrastructure.schemas import (
     RequestOut,
 )
 from parking_bot.approval.infrastructure.sqlite_store import SqliteRequestRepository
+
+RequestId = Annotated[int, Path(gt=0, lt=2**63)]
 
 
 def create_app(repository: SqliteRequestRepository, api_key: str) -> FastAPI:
@@ -60,19 +62,19 @@ def create_app(repository: SqliteRequestRepository, api_key: str) -> FastAPI:
         return [RequestOut.from_domain(request) for request in repository.list(status)]
 
     @app.get("/requests/{request_id}", dependencies=protected)
-    def get_request(request_id: int) -> RequestOut:
+    def get_request(request_id: RequestId) -> RequestOut:
         try:
             return RequestOut.from_domain(repository.get(request_id))
         except RequestNotFoundError:
             raise HTTPException(http.HTTP_404_NOT_FOUND, "No such request") from None
 
     @app.post("/requests/{request_id}/reply", dependencies=protected)
-    def reply(request_id: int, body: ReplyIn) -> RequestOut:
+    def reply(request_id: RequestId, body: ReplyIn) -> RequestOut:
         """Answer in your own words, the agent works out the decision."""
         return change(request_id, lambda request: request.reply(body.message))
 
     @app.post("/requests/{request_id}/decision", dependencies=protected)
-    def decide(request_id: int, body: DecisionIn) -> RequestOut:
+    def decide(request_id: RequestId, body: DecisionIn) -> RequestOut:
         return change(
             request_id,
             lambda request: request.decide(
@@ -81,7 +83,7 @@ def create_app(repository: SqliteRequestRepository, api_key: str) -> FastAPI:
         )
 
     @app.post("/requests/{request_id}/clarify", dependencies=protected)
-    def clarify(request_id: int, body: ClarifyIn) -> RequestOut:
+    def clarify(request_id: RequestId, body: ClarifyIn) -> RequestOut:
         """Used by the agent when it cannot tell what the reply means."""
         return change(
             request_id, lambda request: request.ask_clarification(body.message, body.about)

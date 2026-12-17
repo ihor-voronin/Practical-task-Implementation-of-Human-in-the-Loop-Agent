@@ -515,8 +515,10 @@ def build() -> Path:
         RGBColor(0xC9, 0xD6, 0xE3),
     )
 
-    # 2. scope
-    slide = deck.slide("Task and scope")
+    stage_two(deck, report)
+
+    # Stage 1 from here on
+    slide = deck.slide("Stage 1: task and scope")
     deck.table(
         slide,
         [
@@ -788,8 +790,6 @@ def build() -> Path:
             "A separate job starts Milvus from docker-compose and runs the vector store tests and an evaluation smoke run.",
         ],
     )
-
-    stage_two(deck, report)
 
     slide = deck.slide("Limitations and next steps")
     deck.bullets(

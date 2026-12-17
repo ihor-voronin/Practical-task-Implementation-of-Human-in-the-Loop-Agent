@@ -29,7 +29,7 @@ services:
     profiles: ["bot"]
     command: ["admin-api", "--host", "0.0.0.0"]
     environment:
-      PARKING_ADMIN_API_KEY: ${PARKING_ADMIN_API_KEY:?set PARKING_ADMIN_API_KEY in .env}
+      PARKING_ADMIN_API_KEY: ${PARKING_ADMIN_API_KEY:-}
     volumes:
       - admin_data:/app/var
     ports:
