@@ -1,5 +1,7 @@
 # Parking Reservation Chatbot with Administrator Approval
 
+[![CI](https://github.com/ihor-voronin/Practical-task-Implementation-of-Human-in-the-Loop-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ihor-voronin/Practical-task-Implementation-of-Human-in-the-Loop-Agent/actions/workflows/ci.yml)
+
 A chatbot for the (fictional) CityPark Central car park. It answers questions about the car
 park, collects the details needed to reserve a space and then asks a human administrator to
 approve or refuse the reservation. Built with **LangChain** and **LangGraph** on a
@@ -99,6 +101,9 @@ How to read these numbers:
 Requirements: Python 3.11 or newer, Docker (for Milvus) and an OpenAI API key.
 
 ```bash
+git clone https://github.com/ihor-voronin/Practical-task-Implementation-of-Human-in-the-Loop-Agent.git
+cd Practical-task-Implementation-of-Human-in-the-Loop-Agent
+
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 
