@@ -53,7 +53,7 @@
 
   <text class="step" x="20" y="200">3</text>
   <line class="msg" x1="365" y1="196" x2="631" y2="196"/>
-  <text class="lbl" x="380" y="188">escalate(reservation)</text>
+  <text class="lbl" x="380" y="188">escalate: submit(reservation)</text>
 
   <text class="step" x="20" y="240">4</text>
   <line class="msg" x1="635" y1="236" x2="861" y2="236"/>
@@ -71,13 +71,15 @@
   <text class="lbl" x="130" y="356">"is it confirmed?" (or any message)</text>
 
   <line class="msg" x1="365" y1="396" x2="631" y2="396"/>
-  <text class="lbl" x="380" y="388">sync(reservation)</text>
+  <text class="lbl" x="380" y="388">sync(reservation id)</text>
 
   <text class="step" x="20" y="436">7</text>
   <line class="msg" x1="635" y1="432" x2="861" y2="432"/>
   <text class="lbl" x="650" y="424">GET /requests/{id}</text>
   <path class="msg" d="M635,450 h46 v22 h-42"/>
-  <text class="lbl" x="690" y="466">read free text: approved / refused / unclear</text>
+  <text class="lbl" x="690" y="466">read free text</text>
+  <line class="msg" x1="635" y1="486" x2="861" y2="486"/>
+  <text class="lbl" x="650" y="482" font-size="12">decision or clarify</text>
 
   <text class="step" x="20" y="508">8</text>
   <line class="back" x1="635" y1="504" x2="369" y2="504"/>

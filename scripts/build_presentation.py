@@ -449,7 +449,7 @@ def stage_two(deck: Deck, report: dict) -> None:
             slide,
             [
                 "20 hand-written replies labelled approved, refused or unclear.",
-                "The prompt was tuned on similar wordings, so this is an upper bound.",
+                "The prompt was adjusted on these same replies (first run 19/20): the score is in-sample.",
             ],
             MARGIN,
             Inches(4.6),
@@ -784,7 +784,7 @@ def build() -> Path:
         "04-tests.png",
         [
             "At least two tests per module; no network or API key needed.",
-            "GitHub Actions: ruff, unit tests on Python 3.11-3.13.",
+            "GitHub Actions: ruff, unit tests on Python 3.11-3.13, image build with a smoke test of the admin service.",
             "A separate job starts Milvus from docker-compose and runs the vector store tests and an evaluation smoke run.",
         ],
     )

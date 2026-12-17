@@ -91,8 +91,8 @@ How to read these numbers:
   section, so Precision@3 and @5 cannot be high.
 - The input rules, the query focusing rule and the chunk size were tuned on the same
   prompts and questions they are scored on, so those scores are an upper bound.
-- The prompt that reads administrator replies was adjusted after a first run (19 / 20),
-  so that score is in-sample too.
+- The prompt that reads administrator replies was adjusted on these same replies (first
+  run 19 / 20), so that score is in-sample too. Only the decision is scored.
 - The redaction samples include cases the redactor is known to miss (home addresses,
   salaries, card suffixes); they are listed in the report.
 
@@ -141,8 +141,8 @@ docker compose run --rm bot admin list            # the administrator
 ## Usage
 
 ```bash
-parking-bot admin-api       # start the service the administrator works with (port 8000)
-parking-bot chat            # talk to the bot
+parking-bot admin-api       # terminal 1: the service the administrator works with (port 8000)
+parking-bot chat            # terminal 2: talk to the bot
 parking-bot chat -v         # also show intent, retrieved chunks, redactions and latency
 
 # the administrator, in another terminal

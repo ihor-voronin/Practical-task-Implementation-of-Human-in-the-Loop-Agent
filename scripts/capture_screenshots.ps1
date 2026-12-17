@@ -2,7 +2,7 @@
 # Needs Milvus running, an ingested collection and OPENAI_API_KEY in .env.
 # Run "parking-bot init-db" with PARKING_SQLITE_PATH=var\shots.db first.
 # The approval shots (06-08) start their own admin service on port 8010 and expect
-# a fresh var\shots.db, so that the reservation gets number 1.
+# a fresh var\shots.db, so that the reservation gets number 1. Run them with -Only approval.
 # Do not touch the keyboard while it runs: the dialogue is typed into the window.
 param([string]$Only = "")
 $ErrorActionPreference = "Stop"
@@ -50,8 +50,9 @@ function Send-Line($h, $text) {
 function Save-Shot($h, $name) {
   [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 700
   $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
-  $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
-  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $g.Dispose()
+  # the window rectangle includes an invisible resize border
+  $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L - 16), ($r.B - $r.T - 8)
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.L + 8, $r.T, 0, 0, $bmp.Size); $g.Dispose()
   $bmp.Save((Join-Path $out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   [W]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   "saved $name"
@@ -73,7 +74,7 @@ foreach ($name in $chats.Keys) {
 }
 if (-not $Only -or $Only -eq "04-tests") {
   $h = Open-Console "parking-bot 04-tests" 12 "pytest -q"
-  Start-Sleep -Seconds 22; Save-Shot $h "04-tests"
+  Start-Sleep -Seconds 32; Save-Shot $h "04-tests"
 }
 if (-not $Only -or $Only -eq "05-evaluation") {
   $h = Open-Console "parking-bot 05-evaluation" 12 "$bot evaluate -o var\evaluation-report.md"

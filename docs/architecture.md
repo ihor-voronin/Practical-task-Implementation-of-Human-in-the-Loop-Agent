@@ -34,21 +34,29 @@ flowchart LR
     input_guard -- blocked --> output_guard
     router --> info
     router --> reservation
+    router --> status
     router --> smalltalk
     router --> off_topic
-    info --> output_guard
-    reservation --> output_guard
-    smalltalk --> output_guard
-    off_topic --> output_guard
+    reservation -- stored --> escalate
+    reservation -- otherwise --> approval_updates
+    info --> approval_updates
+    smalltalk --> approval_updates
+    off_topic --> approval_updates
+    escalate --> output_guard
+    status --> output_guard
+    approval_updates --> output_guard
     output_guard --> END([reply])
 ```
 
 | Node | Responsibility |
 | --- | --- |
 | `input_guard` | Regex rules for prompt injection and for requests for internal or personal data. A blocked message gets a fixed refusal, never reaches a model and is not kept in the conversation history. |
-| `router` | The model classifies the message as `info`, `reservation`, `smalltalk` or `off_topic`. While a reservation is in progress only a clear question leaves the reservation branch. |
+| `router` | The model classifies the message as `info`, `reservation`, `status`, `smalltalk` or `off_topic`. While a reservation is in progress only a question or a status request leaves the reservation branch. |
 | `info` | Retrieves the top K public chunks and asks the model to answer from them. The model can call three SQL tools: `get_working_hours`, `get_prices`, `check_availability`. |
 | `reservation` | Slot filling: extract values, validate, ask for the next missing field, summarise, confirm, save. |
+| `escalate` | Hands the stored reservation to the administrator agent. If that fails the user still gets the number. |
+| `status` | Syncs and reports the user's reservations. From another chat only with number + car number. |
+| `approval_updates` | Appends decisions that arrived since the last turn. |
 | `smalltalk`, `off_topic` | Fixed replies, no model call. |
 | `output_guard` | Redacts personal data from the reply and appends it to the history. |
 
@@ -129,6 +137,7 @@ nothing relies on that instruction.
   retrieved with and without the filter, share of sensitive values redacted;
 - answers: 20 questions checked for the expected facts, split into SQL-backed,
   document-backed and unanswerable;
+- administrator replies: 20 free-text answers read as approved / refused / unclear;
 - performance: latency percentiles for retrieval and for a full answer, and a load test
   with 1, 4 and 8 concurrent users.
 
