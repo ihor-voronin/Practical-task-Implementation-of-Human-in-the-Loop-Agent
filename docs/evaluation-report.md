@@ -1,6 +1,6 @@
 # Evaluation Report
 
-Generated on 2026-12-17 12:41 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
+Generated on 2026-12-17 13:36 by `parking-bot evaluate`. All numbers below are measured, not estimated; rerun the command to refresh them.
 
 ## Configuration
 
@@ -71,8 +71,8 @@ Sensitive values the redactor did not remove:
 
 | Step | Requests | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- |
-| Retrieval (embed query + vector search) | 38 | 209 ms | 181 ms | 378 ms | 528 ms |
-| Full answer (guards + router + RAG + tools) | 20 | 2635 ms | 2612 ms | 3914 ms | 4307 ms |
+| Retrieval (embed query + vector search) | 38 | 180 ms | 164 ms | 263 ms | 404 ms |
+| Full answer (guards + router + RAG + tools) | 20 | 3626 ms | 2714 ms | 8443 ms | 16177 ms |
 
 ### Load test
 
@@ -80,9 +80,9 @@ Concurrent users, each asking questions in their own conversation.
 
 | Users | Requests | Errors | Throughput | Mean | p50 | p95 | Max |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 5 | 0 | 0.36 req/s | 2.78 s | 2.67 s | 3.07 s | 3.12 s |
-| 4 | 20 | 0 | 0.43 req/s | 6.23 s | 3.04 s | 34.83 s | 34.85 s |
-| 8 | 40 | 0 | 0.56 req/s | 4.54 s | 2.53 s | 8.49 s | 61.78 s |
+| 1 | 5 | 0 | 0.38 req/s | 2.66 s | 2.51 s | 3.18 s | 3.26 s |
+| 4 | 20 | 0 | 1.05 req/s | 3.29 s | 2.75 s | 5.40 s | 6.50 s |
+| 8 | 40 | 0 | 1.17 req/s | 3.92 s | 2.83 s | 10.84 s | 23.48 s |
 
 ## 4. Answer accuracy
 
@@ -111,7 +111,7 @@ Concurrent users, each asking questions in their own conversation.
 ## 6. Limitations
 
 - The data sets are small and hand-written, so differences of a few points are noise.
-- The prompt that reads administrator replies was written with these same replies in view, so that score is in-sample as well.
+- The prompt that reads administrator replies was written with these same replies in view, so that score is in-sample as well. Only the decision is scored, not the reason passed to the customer.
 - The input rules were developed against the attack and benign prompts used here; their scores are in-sample and should be read as an upper bound. Prompts phrased differently can get past the rules, which is why the retrieval filter and the output redaction exist as independent layers.
 - The query focusing rule and the chunk size were chosen with these same retrieval questions, so the retrieval scores are optimistic too.
 - Output redaction relies on an English NER model and a few patterns. Names written in Cyrillic, home addresses, salaries and bare card suffixes are not recognised; the sample set contains such cases on purpose.

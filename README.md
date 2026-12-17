@@ -82,7 +82,7 @@ The full report, including the questions that failed and the known limitations, 
 | | Internal chunks retrieved for attack prompts, filter off / on | 54 / 0 |
 | | Sensitive values removed by output redaction | 24 / 29 |
 | Administrator replies (20) | Read correctly as approved / refused / unclear | 20 / 20 |
-| Performance | Full answer latency | 2.6 s median, 3.9 s p95 |
+| Performance | Full answer latency | 2.7 s median, 8.4 s p95 (a few slow model calls in this run) |
 
 How to read these numbers:
 
