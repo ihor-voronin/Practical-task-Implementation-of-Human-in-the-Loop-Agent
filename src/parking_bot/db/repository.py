@@ -50,6 +50,22 @@ class Reservation:
     start_at: datetime
     end_at: datetime
     status: str
+    approval_request_id: int | None = None
+    admin_comment: str | None = None
+
+
+_RESERVATION_SELECT = (
+    "SELECT r.id, r.first_name, r.last_name, r.car_number, s.label AS space_label, "
+    "r.start_at, r.end_at, r.status, r.approval_request_id, r.admin_comment "
+    "FROM reservations AS r JOIN parking_spaces AS s ON s.id = r.space_id "
+)
+
+
+def _reservation(row: sqlite3.Row) -> Reservation:
+    data = dict(row)
+    data["start_at"] = datetime.fromisoformat(data["start_at"])
+    data["end_at"] = datetime.fromisoformat(data["end_at"])
+    return Reservation(**data)
 
 
 def _iso(value: datetime) -> str:
@@ -105,6 +121,13 @@ class ParkingRepository:
             "WHERE is_active = 1 GROUP BY space_type"
         ).fetchall()
         return {row["space_type"]: row["total"] for row in rows}
+
+    @_locked
+    def space_type_of(self, label: str) -> str:
+        row = self._conn.execute(
+            "SELECT space_type FROM parking_spaces WHERE label = ?", (label,)
+        ).fetchone()
+        return row["space_type"]
 
     @_locked
     def count_available(self, start_at: datetime, end_at: datetime) -> dict[str, int]:
@@ -215,15 +238,47 @@ class ParkingRepository:
     @_locked
     def get_reservation(self, reservation_id: int) -> Reservation | None:
         row = self._conn.execute(
-            "SELECT r.id, r.first_name, r.last_name, r.car_number, s.label AS space_label, "
-            "r.start_at, r.end_at, r.status "
-            "FROM reservations AS r JOIN parking_spaces AS s ON s.id = r.space_id "
-            "WHERE r.id = ?",
-            (reservation_id,),
+            _RESERVATION_SELECT + "WHERE r.id = ?", (reservation_id,)
         ).fetchone()
-        if row is None:
-            return None
-        data = dict(row)
-        data["start_at"] = datetime.fromisoformat(data["start_at"])
-        data["end_at"] = datetime.fromisoformat(data["end_at"])
-        return Reservation(**data)
+        return _reservation(row) if row else None
+
+    @_locked
+    def list_pending(self) -> list[Reservation]:
+        """Reservations still waiting for the administrator, oldest first."""
+        rows = self._conn.execute(
+            _RESERVATION_SELECT + "WHERE r.status = 'pending' ORDER BY r.id"
+        ).fetchall()
+        return [_reservation(row) for row in rows]
+
+    @_locked
+    def set_approval_request(self, reservation_id: int, request_id: int) -> None:
+        self._conn.execute(
+            "UPDATE reservations SET approval_request_id = ? WHERE id = ?",
+            (request_id, reservation_id),
+        )
+
+    @_locked
+    def decide(
+        self,
+        reservation_id: int,
+        *,
+        approved: bool,
+        comment: str = "",
+        decided_at: datetime | None = None,
+    ) -> bool:
+        """Store the administrator's decision.
+
+        Only a pending reservation changes, so a decision that arrives twice is
+        applied once. Returns False when nothing was updated.
+        """
+        cursor = self._conn.execute(
+            "UPDATE reservations SET status = ?, admin_comment = ?, decided_at = ? "
+            "WHERE id = ? AND status = 'pending'",
+            (
+                "confirmed" if approved else "rejected",
+                comment or None,
+                _iso(decided_at or datetime.now()),
+                reservation_id,
+            ),
+        )
+        return cursor.rowcount == 1

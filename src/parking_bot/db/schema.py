@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS reservations (
     status     TEXT NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'confirmed', 'rejected', 'cancelled')),
     created_at TEXT NOT NULL,
+    -- filled in by the approval flow
+    approval_request_id INTEGER,
+    admin_comment       TEXT,
+    decided_at          TEXT,
     CHECK (start_at < end_at)
 );
 
@@ -90,9 +94,25 @@ def connect(path: Path | str) -> sqlite3.Connection:
     return conn
 
 
+# added in stage 2
+_RESERVATION_COLUMNS = [
+    ("approval_request_id", "INTEGER"),
+    ("admin_comment", "TEXT"),
+    ("decided_at", "TEXT"),
+]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(reservations)")}
+    for name, kind in _RESERVATION_COLUMNS:
+        if name not in existing:
+            conn.execute(f"ALTER TABLE reservations ADD COLUMN {name} {kind}")
+
+
 def init_db(conn: sqlite3.Connection, *, seed: bool = True) -> None:
     """Create tables and load the seed data (safe to call twice)."""
     conn.executescript(SCHEMA)
+    _migrate(conn)
     if not seed:
         return
 

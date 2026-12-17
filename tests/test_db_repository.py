@@ -86,3 +86,43 @@ def test_same_car_cannot_be_booked_twice_for_overlapping_periods(repo):
         _book(repo, start=datetime(2030, 5, 6, 17, 0), end=datetime(2030, 5, 6, 20, 0))
     # a later, non-overlapping period is fine
     assert _book(repo, start=END, end=datetime(2030, 5, 6, 20, 0)).id == 2
+
+
+def test_decision_is_stored_once(repo, reservation):
+    repo.set_approval_request(reservation.id, 42)
+
+    assert repo.decide(reservation.id, approved=True, comment="Welcome") is True
+    assert repo.decide(reservation.id, approved=False, comment="Too late") is False
+
+    stored = repo.get_reservation(reservation.id)
+    assert (stored.status, stored.admin_comment, stored.approval_request_id) == (
+        "confirmed",
+        "Welcome",
+        42,
+    )
+
+
+def test_rejected_reservation_no_longer_holds_the_space(repo, reservation):
+    before = repo.count_available(reservation.start_at, reservation.end_at)["standard"]
+
+    repo.decide(reservation.id, approved=False)
+
+    assert repo.count_available(reservation.start_at, reservation.end_at)["standard"] == before + 1
+    assert repo.get_reservation(reservation.id).admin_comment is None
+
+
+def test_list_pending_skips_decided_reservations(repo, reservation):
+    second = repo.create_reservation(
+        first_name="Ivan",
+        last_name="Bondar",
+        car_number="KA0001AA",
+        start_at=reservation.start_at,
+        end_at=reservation.end_at,
+    )
+    repo.decide(reservation.id, approved=True)
+
+    assert [r.id for r in repo.list_pending()] == [second.id]
+
+
+def test_space_type_of(repo):
+    assert repo.space_type_of("L1-E01") == "ev"
